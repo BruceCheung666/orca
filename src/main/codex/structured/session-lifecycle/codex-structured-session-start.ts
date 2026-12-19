@@ -195,7 +195,6 @@ export async function openCodexStructuredSession(
         )
       : { turns: [], spawns: [] }
   current()
-  const keptTurns = kept.turns
   const [serviceTier, launchedCli] = await wait(
     Promise.all([
       openedCodexServiceTier(opened, () =>
@@ -215,6 +214,7 @@ export async function openCodexStructuredSession(
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
+    ...(launch.checkProfile ? { checkProfile: launch.checkProfile } : {}),
     launchedCli,
     connection,
     ...codexSessionLifecycle(input.fence, generation),
@@ -229,7 +229,7 @@ export async function openCodexStructuredSession(
     },
     // A kept turn still running is Stop's to interrupt, as when it started live.
     activeTurnIds: new Set(
-      keptTurns.flatMap((turn) =>
+      kept.turns.flatMap((turn) =>
         turn.threadId === opened.threadId && turn.status === 'inProgress' ? [turn.turnId] : []
       )
     ),
@@ -267,7 +267,7 @@ export async function openCodexStructuredSession(
   }
   restateKeptCodexBackgroundWork(
     session.backgroundTasks,
-    keptTurns,
+    kept.turns,
     connection.relay?.endedWork()?.command,
     connection.relay?.openWork()?.command ?? kept.open,
     kept.spawns,
@@ -277,7 +277,7 @@ export async function openCodexStructuredSession(
   connection.relay?.releaseOutput()
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
-  if (keptTurns.length > 0 || kept.spawns.length > 0) {
+  if (kept.turns.length > 0 || kept.spawns.length > 0) {
     resolveCodexSubagentEfforts(sessions, sessionId, session, deps)
   }
   session.skillReport = new CodexSkillReport({

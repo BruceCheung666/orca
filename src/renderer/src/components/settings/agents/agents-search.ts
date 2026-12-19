@@ -1,3 +1,4 @@
+import { getCodexProfilesSearchEntry } from './launch/codex-profiles-search'
 import { getAgentSettingsRowId } from './agent-settings-navigation'
 import {
   getClaudeSubagentNavigationTitle,
@@ -241,6 +242,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   getAgentAwakeSearchEntry(),
   getKeepScreenOnSearchEntry(),
   getDefaultAgentSearchEntry(),
+  getCodexProfilesSearchEntry(),
   {
     targetSectionId: AGENT_PERMISSIONS_SECTION_ID,
     title: translate('auto.components.settings.agents.search.788559d398', 'Agent permissions'),

@@ -3,7 +3,6 @@ import {
   isAgentSessionPreSpawnError,
   launchPreparationFailure
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { withLaunchModel } from '../launch/codex-structured-launch-resolution'
 import type { StructuredLaunchRequest } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import {
   spawnCodexAppServerConnection,
@@ -233,6 +232,17 @@ export function codexConnectionOpener(
 async function ownRunMayBeKept(sessionId: string): Promise<boolean> {
   const run = providerRelayPlacedRunOf(sessionId)
   return run !== null && (await providerRelayRunGate(sessionId, 'gone')) !== 'gone'
+}
+
+function withLaunchModel(
+  resolved: CodexStructuredLaunch,
+  options: Readonly<Record<string, string>> | undefined
+): CodexStructuredLaunch {
+  if (options === undefined) {
+    return resolved
+  }
+  const { model: _savedNextModel, ...settings } = resolved
+  return { ...settings, ...(options.model ? { model: options.model } : {}) }
 }
 
 export async function prepareCodexConnectionLaunch(

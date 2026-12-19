@@ -32,6 +32,8 @@ import {
 
 export type StructuredAgentSessionCreateIntentInput = {
   seedSource?: 'chat' | 'configured'
+  codexProfileId?: string
+  codexProfileModel?: string
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
   agent: StructuredAgentId
