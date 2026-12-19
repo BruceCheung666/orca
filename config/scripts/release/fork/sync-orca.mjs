@@ -108,12 +108,31 @@ function requireAvailable(...names) {
   }
 }
 
+function verifyBranchPair(main, snapshot, location) {
+  requireState(
+    git('merge-base', main, snapshot) === snapshot,
+    `${location} 的 vendor/orca 尚未合入 main。请先按 AGENTS.md 核对并修复基线。`
+  )
+  // A main-only push leaves the older vendor tip reachable from main.
+  const missing = git(
+    'log',
+    '-1',
+    '--no-merges',
+    '--format=%H',
+    '--basic-regexp',
+    '--all-match',
+    '--grep=^vendor(orca): v',
+    '--grep=^Upstream-Commit: ',
+    `${snapshot}..${main}`
+  )
+  requireState(
+    !missing,
+    `${location} 的 main 已合入 vendor/orca 缺少的快照 ${missing}。请先按 AGENTS.md 核对并修复基线。`
+  )
+}
+
 function prepareBranches(current, remoteMain, remoteVendor) {
   requireAvailable(vendor)
-  requireState(
-    git('merge-base', remoteMain, remoteVendor) === remoteVendor,
-    'origin 的 vendor/orca 尚未合入 main。请先按 AGENTS.md 核对并修复基线。'
-  )
   if (!branch(vendor)) {
     run('branch', '--track', vendor, 'origin/vendor/orca')
   }
@@ -129,25 +148,48 @@ function prepareBranches(current, remoteMain, remoteVendor) {
       run(...fetchArgs, '.', `refs/remotes/origin/vendor/orca:refs/heads/${vendor}`)
     }
   }
+}
+
+function snapshotMessage(tag, sha) {
+  return `vendor(orca): ${tag}\n\nUpstream-Commit: ${sha}`
+}
+
+function verifySnapshot(id, tag, sha, name, previous) {
+  const [tree, parents, ...message] = git('show', '-s', '--format=%T%n%P%n%B', id).split('\n')
   requireState(
-    git('merge-base', vendor, 'main') === branch(vendor),
-    'vendor/orca 尚未合入 main。请先按 AGENTS.md 核对并修复基线。'
+    tree === ref(`${sha}^{tree}`),
+    `${name} 的文件树与上游 ${tag} 不一致，请先核对基线。`
+  )
+  // The initial baseline may be the official release commit itself.
+  if (!previous && id === sha) {
+    return
+  }
+  const singleParent = parents.length > 0 && !parents.includes(' ')
+  requireState(
+    (previous ? parents === previous : singleParent) &&
+      message.join('\n') === snapshotMessage(tag, sha),
+    `${name} 的父提交或上游来源与 ${tag} 不符，请先核对基线。`
   )
 }
 
+function verifyOriginBaseline(remoteMain, remoteVendor, tag, sha) {
+  verifyBranchPair(remoteMain, remoteVendor, 'origin')
+  const oldTag = `v${JSON.parse(git('show', `${remoteVendor}:package.json`)).version}`
+  requireState(DESKTOP_STABLE_TAG.test(oldTag), 'origin/vendor/orca 的版本号无效。')
+  requireState(compareReleaseTags(tag, oldTag) >= 0, `当前基线为 ${oldTag}，请指定更新的稳定版本。`)
+  const oldSha = oldTag === tag ? sha : fetchRelease(oldTag)
+  verifySnapshot(remoteVendor, oldTag, oldSha, 'origin/vendor/orca')
+  return oldTag
+}
+
 function prepareSnapshot(tag, sha, previous, name) {
-  const tree = git('rev-parse', `${sha}^{tree}`)
-  const message = `vendor(orca): ${tag}`
-  const trailer = `Upstream-Commit: ${sha}`
   if (!branch(name)) {
-    const id = git('commit-tree', tree, '-p', previous, '-m', message, '-m', trailer)
+    const tree = git('rev-parse', `${sha}^{tree}`)
+    const id = git('commit-tree', tree, '-p', previous, '-m', snapshotMessage(tag, sha))
     run('branch', '--no-track', name, id)
   }
   const id = branch(name)
-  requireState(
-    git('show', '-s', '--format=%T %P%n%B', id) === `${tree} ${previous}\n${message}\n\n${trailer}`,
-    `${name} 与预期的上游快照不符，已保留原分支。`
-  )
+  verifySnapshot(id, tag, sha, name, previous)
   return id
 }
 
@@ -393,30 +435,29 @@ function syncOrca(args) {
   )
   const remoteMain = ref('refs/remotes/origin/main')
   const remoteVendor = ref('refs/remotes/origin/vendor/orca')
+  const oldTag = verifyOriginBaseline(remoteMain, remoteVendor, tag, sha)
   prepareBranches(current, remoteMain, remoteVendor)
   const base = branch('main')
   const previous = branch(vendor)
-  const oldTag = `v${JSON.parse(git('show', `${previous}:package.json`)).version}`
-  requireState(
-    DESKTOP_STABLE_TAG.test(oldTag) && compareReleaseTags(tag, oldTag) >= 0,
-    `当前基线为 ${oldTag}，请指定更新的稳定版本。`
-  )
+  if (base !== remoteMain || previous !== remoteVendor) {
+    verifyBranchPair(base, previous, '本地')
+  }
 
-  if (tag === oldTag) {
+  if (previous !== remoteVendor) {
     requireState(
-      current === 'main' && ref(`${previous}^{tree}`) === ref(`${sha}^{tree}`),
-      '本地基线与上游内容不符，请检查。'
+      current === 'main' &&
+        tag !== oldTag &&
+        git('show', '-s', '--format=%P', base) === `${remoteMain} ${previous}`,
+      '本地分支与 origin 不一致，请先核对尚未推送的升级。'
     )
-    if (previous === remoteVendor) {
-      console.log(`本地和 origin 的上游基线均为 ${tag}，无需同步。`)
-      return
-    }
+    verifySnapshot(previous, tag, sha, vendor, remoteVendor)
     console.log(`本地已同步 ${tag}，无需重复合并。`)
+  } else if (tag === oldTag) {
+    requireState(current === 'main', '请回到 main 后再检查已同步的版本。')
+    console.log(`本地和 origin 的上游基线均为 ${tag}，无需同步。`)
+    return
   } else {
-    requireState(
-      previous === remoteVendor && base === remoteMain,
-      '请先同步 main 和 vendor/orca 与 origin 的差异。'
-    )
+    requireState(base === remoteMain, '请先同步 main 与 origin/main 的差异。')
     console.log(`上游变化  ${oldTag} → ${tag}`)
     run('diff', '--stat=100,65,10', previous, sha)
     const snapshot = prepareSnapshot(tag, sha, previous, imported)

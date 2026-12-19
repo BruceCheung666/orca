@@ -20,13 +20,15 @@ CI runs everything on every push, and this machine is shared with other agents. 
 ## Fixes for Orca
 
 - **Contribute upstream** from a fresh `upstream/main`. Create a descriptive `upstream/fix-<slug>` branch, for example `git switch --no-track -c upstream/fix-terminal-focus upstream/main`, or use a separate worktree. Check `git diff upstream/main...HEAD` for unrelated OrcaX changes. Push the branch to `origin` and target `stablyai/orca:main` in the PR.
-- **Backport a fix** with `git cherry-pick -x <sha>` on a `fix/*` branch from `main`. If conflicts arise, preserve OrcaX behavior and keep the source SHA in the resolved commit message. Leave `vendor/orca` unchanged and revisit the patch at the next upgrade.
+- Keep upstream contributions separate from OrcaX. Wait for a stable Orca release containing the fix. Do not cherry-pick individual upstream commits into OrcaX or merge contribution branches into product branches.
 
 ## Adopting an Orca release
 
-Official tags can come from separate release branches. Import one snapshot per adopted version with the previous snapshot as its sole parent. This lets Git detect patches removed between releases. Never merge `upstream/main` or a raw upstream tag directly into OrcaX.
+Adopt only official stable Orca tags. They can come from separate release branches. Import each selected tag's exact tree with the previous `vendor/orca` snapshot as its sole parent, even when skipping versions. Git then merges the net changes between releases, including deletions. Never merge `upstream/main` or a raw upstream tag directly into OrcaX.
 
-Start on a clean `main` and run `pnpm sync:orca 1.4.315` with the desired stable version. The optional leading `v` is accepted. The [sync script](config/scripts/release/fork/sync-orca.mjs) fetches the release, creates a snapshot, merges on `sync/orca-<tag>` and fast-forwards both local branches together. It preserves the OrcaX package version. Use `npm run sync:orca -- 1.4.315` if the pnpm launcher is unavailable.
+Start on a clean `main` and run `pnpm sync:orca 1.4.315` with the desired stable version. The optional leading `v` is accepted. Use `npm run sync:orca -- 1.4.315` if the pnpm launcher is unavailable.
+
+The [sync script](config/scripts/release/fork/sync-orca.mjs) verifies the previous snapshot against its official tag and checks that `main` and `vendor/orca` agree on the latest adopted snapshot before fast-forwarding from `origin`. Both branches must match their remote tips to start a new upgrade. Resolve any local-only or divergent commits first. The script merges on `sync/orca-<tag>`, preserves the OrcaX package version and advances both local branches together.
 
 - On conflict, resolve and stage only the affected paths, then repeat the command on the same sync branch. To cancel a pending merge, use `git merge --abort` and return to `main`.
 - Review `git diff origin/main main` and `git diff vendor/orca main`. Verify affected migrations, plugins, remote hosts and mobile clients. Update plugin compatibility only after verifying support.
@@ -34,7 +36,11 @@ Start on a clean `main` and run `pnpm sync:orca 1.4.315` with the desired stable
 
 ### Manual sync and baseline reconciliation
 
-Start with a clean worktree and current `main` and `vendor/orca` from `origin`. Run `git merge-base --is-ancestor vendor/orca main`. If it fails, first reconcile the release already integrated into `main` in a separate sync. If that release is unclear, report the mismatch and leave both branches untouched.
+Start with a clean worktree and verify the branch pair on `origin` and locally before importing a new release.
+
+- Fetch the current baseline's official tag into `refs/upstream/orca/<tag>` using the fetch command below. Check that `vendor/orca^{tree}` matches the tag's tree and that the snapshot's `Upstream-Commit` matches the tag's peeled commit. The initial baseline may point directly to the official commit.
+- Run `git merge-base --is-ancestor vendor/orca main`. If it fails, reconcile the release already integrated into `main` separately. If the exact release is unclear or the tree or source differs, stop and report the mismatch.
+- Check `git log --no-merges --basic-regexp --all-match --grep='^vendor(orca): v' --grep='^Upstream-Commit: ' --oneline vendor/orca..main`. Any result means the branches disagree. If only `main` advanced, verify the existing snapshot's source, tree and parent chain, then fast-forward `vendor/orca` to that snapshot before upgrading. Do not recreate an already merged snapshot.
 
 Set `tag` to the selected official stable tag including the leading `v`. Use the separate namespace below to avoid collisions with OrcaX tags. Verify the source SHA and review the changes. Stop on any failed step.
 
@@ -55,7 +61,9 @@ Choose one merge on the temporary `sync/orca-$tag` branch.
 
 Review `git diff --stat main HEAD` for upgrade changes and `git diff --stat "import/orca-$tag" HEAD` for remaining customizations. Verify affected migrations, plugins, remote hosts and mobile clients. If abandoning the upgrade, leave both long-lived branches unchanged.
 
-Merge the validated `sync/*` branch into `main` preserving the merge commit. Never squash or rebase an upgrade. Once `git merge-base --is-ancestor "import/orca-$tag" main` succeeds, switch to `vendor/orca` and run `git merge --ff-only "import/orca-$tag"`. Keep both long-lived branches in sync with `origin`.
+Fast-forward `main` to the validated `sync/*` branch, preserving the merge commit. Never squash or rebase an upgrade. Once `git merge-base --is-ancestor "import/orca-$tag" main` succeeds, switch to `vendor/orca`, run `git merge --ff-only "import/orca-$tag"` and return to `main`.
+
+Keep manual upgrades local by default. When explicitly asked to publish an upgrade, push `main` and `vendor/orca` together with the script's `--push` option. For manual baseline repairs that the script cannot publish, run `pnpm check:changed` once immediately before `git push --atomic --no-follow-tags origin refs/heads/main:refs/heads/main refs/heads/vendor/orca:refs/heads/vendor/orca`. Never push just one side of an upgrade.
 
 # Repo Rules
 
