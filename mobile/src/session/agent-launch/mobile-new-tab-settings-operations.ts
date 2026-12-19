@@ -51,6 +51,7 @@ export const agentLaunchPolicyRead = bindDeferredRpcOperation(
               .nullable()
           ),
           disabledTuiAgents: z.array(z.string()).optional(),
+          codexProfilesEnabled: z.boolean().optional(),
           codexProfiles: z
             .array(
               z.object({
@@ -70,6 +71,7 @@ export const agentLaunchPolicyRead = bindDeferredRpcOperation(
 type AgentLaunchPolicy = {
   defaultTuiAgent?: TuiAgent | 'blank' | null
   disabledTuiAgents?: string[]
+  codexProfilesEnabled?: boolean
   codexProfiles?: { id: string; name: string; model?: string; models?: string[] }[]
 }
 
@@ -105,6 +107,6 @@ export function withServerAgentPolicy(
     ...settings,
     defaultTuiAgent: policy.defaultTuiAgent ?? null,
     disabledTuiAgents: policy.disabledTuiAgents ?? [],
-    codexProfileChoices: policy.codexProfiles ?? []
+    codexProfileChoices: policy.codexProfilesEnabled === false ? [] : (policy.codexProfiles ?? [])
   }
 }

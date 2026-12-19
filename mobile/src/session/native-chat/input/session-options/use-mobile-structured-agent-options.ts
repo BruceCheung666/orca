@@ -28,6 +28,7 @@ import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../sr
 
 export function useMobileStructuredAgentOptions(args: {
   agent: string | null
+  codexProfileId?: string | null
   /** This world's last host lists for the chat's agent; absent, the picker waits for the host. */
   modelCatalogCache?: HostModelCatalogCache | null
   client: RpcClient | null
@@ -66,10 +67,11 @@ export function useMobileStructuredAgentOptions(args: {
     unloadedTurnRevisions,
     hostSupport
   } = args
-  const optionCatalog = useMemo(
-    () => (agent ? structuredAgentSessionSeedCatalog(agent) : null),
-    [agent]
-  )
+  const codexProfileId = args.codexProfileId
+  const optionCatalog = useMemo(() => {
+    const seed = agent ? structuredAgentSessionSeedCatalog(agent) : null
+    return codexProfileId && seed ? { ...seed, models: [] } : seed
+  }, [agent, codexProfileId])
   const createdHere = useMemo(
     () => (sessionId ? mobileCreatedStructuredSession(sessionId) : undefined),
     [sessionId]
@@ -173,6 +175,7 @@ export function useMobileStructuredAgentOptions(args: {
   const modelOption = optionSnapshot.find((row) => row.id === 'model')
   const demandModelCatalog = useMobileHostModelCatalogUpgrade({
     agent,
+    codexProfileId,
     selectedModel:
       hostSupport?.modelEffortDiscovery && modelOption?.kind.type === 'select'
         ? modelOption.kind.currentValue

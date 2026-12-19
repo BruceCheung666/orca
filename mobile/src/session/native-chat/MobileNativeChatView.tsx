@@ -53,7 +53,7 @@ import { MobileNativeChatLowerRegion } from './lower-region/MobileNativeChatLowe
 import { MobileNativeChatQueueAbovePromptContext } from './lower-region/mobile-native-chat-lower-region-context'
 import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPromptStrip'
 import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native-chat-prompt-slot'
-import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
+import { MobileNativeChatOfflineQueue as OfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -299,6 +299,7 @@ export function MobileNativeChatView({
     waitingRows: turns.waitingRows,
     renderRow: renderItem
   })
+  const codexProfileId = sessionOptions?.harnessSwitch?.activeCodexProfileId
   const emptyAgent = pickedTargetSelection?.agent ?? agent
   const emptyState = mobileNativeChatEmptyState(status, emptyAgent, t, error, sessionLive, clearing)
 
@@ -321,7 +322,7 @@ export function MobileNativeChatView({
       <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown}>
         {trayContent}
-        <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
+        <OfflineQueue queue={offlineQueue} {...{ agent, sessionId, codexProfileId }} />
       </MobileNativeChatQueueAbovePromptContext>
       {workerApproval.card}
       <MobileNativeChatPromptCard
@@ -338,10 +339,9 @@ export function MobileNativeChatView({
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
-          draftKey={draftKey}
           onChangeText={onComposerTextChange}
           onSend={handleSend}
-          sendSurfaceId={sendSurfaceId}
+          {...{ draftKey, sendSurfaceId }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}

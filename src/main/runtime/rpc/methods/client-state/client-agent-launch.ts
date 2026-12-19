@@ -41,7 +41,11 @@ export const CLIENT_AGENT_LAUNCH_METHODS = [
     share: 'not-shared',
     params: AgentLaunchSettingsMutation,
     handler: async (params, context) => {
-      if (params.type === 'save-codex-profile' || params.type === 'remove-codex-profile') {
+      if (
+        params.type === 'codex-profiles-availability' ||
+        params.type === 'save-codex-profile' ||
+        params.type === 'remove-codex-profile'
+      ) {
         assertProfileEditor(context)
       }
       return { settings: await context.runtime.mutateClientAgentLaunchSettings(params) }

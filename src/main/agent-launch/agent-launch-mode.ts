@@ -1,5 +1,6 @@
 /** Chat defaults may fall back; explicit chat is refused only conclusively before launch effects. */
 
+import { THIRD_PARTY_CODEX } from '../../shared/agent-accounts/codex/codex-profiles'
 import { requestsCwdOutsideWorkspaceRoot } from '../../shared/shell/launch/terminal-startup-cwd'
 import type { AgentLaunchModeReceipt } from '../../shared/agent-launch/contracts/agent-launch-intent'
 import { RUNTIME_CAPABILITIES } from '../../shared/remote-runtime/protocol/protocol-version'
@@ -305,7 +306,11 @@ export function warnStructuredLaunchDowngrade(
 /** A desktop stamp supplies its resolved preference for the launched agent; other callers read the host’s settings. */
 export function readAgentLaunchModeSettings(
   runtime: { requireStore(): { getSettings(): AgentLaunchModeSettings | null } },
-  caller?: { agent?: string; nativeChatDefault?: boolean }
+  caller?: {
+    agent?: string
+    nativeChatDefault?: boolean
+    sessionOptions?: Readonly<Record<string, unknown>>
+  }
 ): AgentLaunchModeSettings | null {
   if (caller?.nativeChatDefault !== undefined) {
     return caller.agent === undefined
@@ -313,7 +318,12 @@ export function readAgentLaunchModeSettings(
       : { nativeChatProviders: { [caller.agent]: caller.nativeChatDefault } }
   }
   try {
-    return runtime.requireStore().getSettings()
+    const settings = runtime.requireStore().getSettings()
+    if (caller?.agent === 'codex' && caller.sessionOptions?.codexProfileId) {
+      const codex = nativeChatPreferenceFor(settings, THIRD_PARTY_CODEX)
+      return { nativeChatProviders: { codex } }
+    }
+    return settings
   } catch (error) {
     console.warn('[agent-launch] could not resolve chat preference', error)
     return null

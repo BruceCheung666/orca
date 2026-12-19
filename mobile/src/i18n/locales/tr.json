@@ -1565,6 +1565,7 @@
       "allowToolCallTitle": "Bu araç çağrısına izin verilsin mi?"
     },
     "harnessSwitch": {
+      "thirdPartyCodex": "Üçüncü taraf Codex",
       "pendingNextTurn": "Sonraki mesajınızda {{agent}} ajanına geçilecek",
       "queuedMessageSwitchesTo": "Sıradaki mesajla {{agent}} ajanına geçilir",
       "currentAgent": "Mevcut",

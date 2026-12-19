@@ -1,4 +1,5 @@
 import type { AgentSessionAccountHome } from '../accounts/agent-session-account-home'
+import { isCodexProfileId } from '../../../agent-accounts/codex/codex-profiles'
 import { isAgentSessionProviderSwitchReleased } from './agent-session-provider-switch-release'
 import { isAgentSessionAccountHome } from '../accounts/agent-session-account-home'
 import {
@@ -43,6 +44,8 @@ export type AgentSessionProviderHandoff = {
 export type AgentSessionHarnessSwitchRow = {
   fromAgent: StructuredAgentId
   toAgent: StructuredAgentId
+  fromProfileName?: string
+  toProfileName?: string
   toModel?: string
 }
 
@@ -153,6 +156,9 @@ export function isStructuredAgentSessionTargetSelection(
   }
   return (
     isStructuredAgentId(value.agent) &&
+    (value.codexProfileId === undefined ||
+      (value.agent === 'codex' &&
+        (value.codexProfileId === null || isCodexProfileId(value.codexProfileId)))) &&
     (value.options === undefined || isAgentSessionOptions(value.options)) &&
     (value.permissionMode === undefined ||
       (typeof value.permissionMode === 'string' &&
@@ -168,7 +174,13 @@ export function structuredTargetSelectionsEqual(
   if (a === b) {
     return true
   }
-  if (!a || !b || a.agent !== b.agent || a.permissionMode !== b.permissionMode) {
+  if (
+    !a ||
+    !b ||
+    a.agent !== b.agent ||
+    a.codexProfileId !== b.codexProfileId ||
+    a.permissionMode !== b.permissionMode
+  ) {
     return false
   }
   const aEntries = a.options ? Object.entries(a.options) : []
@@ -206,6 +218,10 @@ export function isAgentSessionHarnessSwitchRow(row: unknown): row is AgentSessio
   return (
     isStructuredAgentId(row.fromAgent) &&
     isStructuredAgentId(row.toAgent) &&
+    [row.fromProfileName, row.toProfileName].every(
+      (name) =>
+        name === undefined || (typeof name === 'string' && name.length > 0 && name.length <= 64)
+    ) &&
     (row.toModel === undefined ||
       (typeof row.toModel === 'string' &&
         row.toModel.length > 0 &&

@@ -7,6 +7,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 /** Temporary operations belong to one phone authority, above its queried host answer. */
 export function useMobileStructuredSelectionController(args: {
   agent: string | null
+  codexProfileId?: string | null
   client: RpcClient | null
   sessionId: string | null
   onRevalidate: () => void
@@ -17,7 +18,7 @@ export function useMobileStructuredSelectionController(args: {
   )
   const scope = useMemo(
     () =>
-      recomputeOn([sessionId], () => {
+      recomputeOn([sessionId, args.codexProfileId], () => {
         let attached = true
         const controller = createStructuredSessionSelectionController(
           (picks) => {
@@ -38,7 +39,7 @@ export function useMobileStructuredSelectionController(args: {
           }
         }
       }),
-    [agent, client, sessionId]
+    [agent, client, sessionId, args.codexProfileId]
   )
   const { controller } = scope
   useEffect(() => {

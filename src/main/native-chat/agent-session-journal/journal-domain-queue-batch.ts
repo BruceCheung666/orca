@@ -1,3 +1,7 @@
+import {
+  sessionCodexProfileId,
+  targetsSessionAgent
+} from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
 import type Database from '../../sqlite/sync-database'
@@ -163,7 +167,8 @@ export function admitJournalQueueBatch(
     rows.map(({ card }) => card),
     work.record.provider,
     operation.picksApply === true,
-    work.record.providerSwitchedAtFence
+    work.record.providerSwitchedAtFence,
+    sessionCodexProfileId(work.record)
   )
   if (compatible.block) {
     refuseBatch(compatible.block)
@@ -182,7 +187,7 @@ export function admitJournalQueueBatch(
   if (
     liveSelection &&
     (runs.length !== 1 ||
-      (firstRun.targetSelection && firstRun.targetSelection.agent !== work.record.provider) ||
+      (firstRun.targetSelection && !targetsSessionAgent(firstRun.targetSelection, work.record)) ||
       structuredMessageSteeringOptionsDiffer(liveSelection.steering, firstRun.options ?? undefined))
   ) {
     refuseBatch('settings')

@@ -25,7 +25,10 @@ import { classifyAgentModels } from '../../agent-session/options/model-catalog/l
 
 type ModelMenuEntry = Pick<AgentPickerEntry, 'agent' | 'catalog'> &
   Partial<
-    Pick<AgentPickerEntry, 'defaultSurface' | 'textGeneration' | 'catalogRead' | 'coherentCatalog'>
+    Pick<
+      AgentPickerEntry,
+      'defaultSurface' | 'textGeneration' | 'catalogRead' | 'coherentCatalog' | 'codexProfileId'
+    >
   >
 
 export function agentPickerOptions(
@@ -162,6 +165,9 @@ export function agentPickerModels(
   entry: ModelMenuEntry,
   surface: AgentPickerSurface = entry.defaultSurface ?? 'terminal'
 ): AgentPickerModel[] {
+  if (entry.codexProfileId) {
+    return entry.catalog.origin === 'unknown' ? [] : entry.catalog.models
+  }
   if (!agentPickerUsesComposerModelMenu(entry, surface)) {
     if (entry.catalog.origin !== 'unknown') {
       return withLegacyModels(entry.agent, entry.catalog.models)

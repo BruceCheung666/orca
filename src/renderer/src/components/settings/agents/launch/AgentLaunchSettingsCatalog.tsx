@@ -56,7 +56,7 @@ import {
 } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { AgentLaunchDefaultsGroup } from '@/components/settings/agents/launch/AgentLaunchDefaultsGroup'
 import type { AgentLaunchSettingsOwner } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
-import { CodexProfilesSetting } from './CodexProfilesSetting'
+import { codexProfileSettingsRow } from './CodexProfilesSetting'
 import { DefaultAgentSetting } from '@/components/settings/agents/launch/DefaultAgentSetting'
 import { AgentDetectionCatalog } from '@/components/settings/agents/launch/AgentDetectionCatalog'
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
@@ -110,12 +110,8 @@ export function AgentLaunchSettingsCatalog({
   }
 }): React.JSX.Element {
   const t = useTranslate()
-  const {
-    detectedIds: detected,
-    detectionFailed,
-    isRefreshing,
-    refresh
-  } = useDetectedAgents(detectionTarget, 'all')
+  const detection = useDetectedAgents(detectionTarget, 'all')
+  const { detectedIds: detected, detectionFailed, isRefreshing, refresh } = detection
   const localWorktreeId = detectionTarget.kind === 'local' ? detectionTarget.worktreeId : undefined
   const isLocalTarget = detectionTarget.kind === 'local'
   useEffect(() => {
@@ -376,15 +372,18 @@ export function AgentLaunchSettingsCatalog({
           )
         }
       />
-      {settings.codexProfiles && (isLocalTarget || profileOwner) ? (
-        <CodexProfilesSetting
-          key={detectionTarget.kind === 'runtime' ? detectionTarget.environmentId : 'local'}
-          profiles={settings.codexProfiles}
-          owner={profileOwner ?? null}
-          mutate={mutate}
-        />
-      ) : null}
       <AgentDetectionCatalog
+        codexProfileRow={codexProfileSettingsRow({
+          detectionTarget,
+          settings,
+          profileOwner,
+          local,
+          mutate,
+          save,
+          t,
+          cliDetected: installedHere === null ? null : installedHere.includes('codex'),
+          chatProgramHere: chatOnly.has('codex')
+        })}
         detectedAgents={installedAgents}
         undetectedAgents={undetectedAgents}
         detectionPending={detectedIds === null}

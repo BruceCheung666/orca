@@ -1,3 +1,4 @@
+import { agentTargetKey, selectedAgentKey } from '../lifecycle/provider-switch/agent-session-target'
 import type { StructuredAgentSessionTargetSelection } from './structured-agent-session-send-mutation'
 
 /** A message picked for another agent than the chat runs. */
@@ -6,6 +7,16 @@ export function structuredAgentSessionSendSwitchesAgent(
   currentAgent: string | undefined
 ): boolean {
   return targetAgent !== undefined && currentAgent !== undefined && targetAgent !== currentAgent
+}
+
+export function selectionSwitchesAgent(
+  target: StructuredAgentSessionTargetSelection | undefined,
+  agent: string | null,
+  codexProfileId?: string | null
+): boolean {
+  return Boolean(
+    target && agent && selectedAgentKey(target) !== agentTargetKey(agent, codexProfileId)
+  )
 }
 
 /** The one rule: a message for another agent never joins the running agent's turn. */
@@ -26,12 +37,13 @@ export function structuredAgentSessionSendWire(input: {
   queueSupported: boolean
   targetSelection: StructuredAgentSessionTargetSelection | undefined
   currentAgent: string
+  currentCodexProfileId?: string | null
 }): { delivery?: 'queue-if-active'; targetSelection?: StructuredAgentSessionTargetSelection } {
   const queues =
     structuredAgentSessionSendDelivery({
       requested: input.requested,
-      targetAgent: input.targetSelection?.agent,
-      currentAgent: input.currentAgent
+      targetAgent: input.targetSelection ? selectedAgentKey(input.targetSelection) : undefined,
+      currentAgent: agentTargetKey(input.currentAgent, input.currentCodexProfileId)
     }) === 'queue'
   return {
     ...(queues && input.queueSupported ? { delivery: 'queue-if-active' as const } : {}),

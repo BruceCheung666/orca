@@ -5,6 +5,8 @@ export const AgentJournalHarnessSwitchSchema = lazyZodSchema(() =>
   z.object({
     fromAgent: z.string().min(1),
     toAgent: z.string().min(1),
+    fromProfileName: z.string().min(1).max(64).optional(),
+    toProfileName: z.string().min(1).max(64).optional(),
     toModel: z.string().min(1).optional()
   })
 )

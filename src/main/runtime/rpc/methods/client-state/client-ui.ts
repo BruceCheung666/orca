@@ -14,6 +14,8 @@ import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orca
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { remembersInteractiveCodexPicks } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
@@ -199,7 +201,10 @@ export const CLIENT_UI_METHODS = [
       if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
         const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
         if (!bot && mutation.agent === 'codex') {
-          runtime.updateClientNativeChatSessionOptions(mutation)
+          const record = getStructuredAgentSessionHost()?.deps.store.getRecord(mutation.sessionId)
+          if (remembersInteractiveCodexPicks(record)) {
+            runtime.updateClientNativeChatSessionOptions(mutation)
+          }
         }
       }
       return { ok: true as const }

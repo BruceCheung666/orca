@@ -137,7 +137,7 @@ export async function recordStructuredAgentSessionOptionIntent(
       await deps.store.updateRecord(sessionId, {
         kind: 'staged-target-selection',
         targetSelection: null,
-        onlyIfAgent: record.stagedTargetSelection.agent,
+        onlyIfTarget: record.stagedTargetSelection,
         now: ctx.now()
       })
     }

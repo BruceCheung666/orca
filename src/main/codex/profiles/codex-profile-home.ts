@@ -12,6 +12,14 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 
 export const CODEX_PROFILE_DIRECTORY = 'codex-profiles'
 
+export function codexProfileAccountHome(id: string) {
+  return {
+    variable: 'CODEX_HOME',
+    path: codexProfileHome(id),
+    codexProfileId: id
+  } satisfies AgentSessionAccountHome
+}
+
 export function codexProfileHome(id: string, userData = getProfileUserDataPath()): string {
   if (!isCodexProfileId(id)) {
     throw new Error('Invalid Codex profile ID.')

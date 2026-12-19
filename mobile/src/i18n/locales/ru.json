@@ -1657,6 +1657,7 @@
       "allowToolCallTitle": "Разрешить этот вызов инструмента?"
     },
     "harnessSwitch": {
+      "thirdPartyCodex": "Сторонний Codex",
       "pendingNextTurn": "Следующее сообщение получит агент {{agent}}",
       "queuedMessageSwitchesTo": "Сообщение в очереди переключит чат на агента {{agent}}",
       "currentAgent": "Текущий",

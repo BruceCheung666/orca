@@ -20,7 +20,12 @@ export type CodexProfile = {
   }
 }
 
-export type CodexProfilesSettings = { codexProfiles?: CodexProfile[] }
+export type CodexProfilesSettings = {
+  codexProfiles?: CodexProfile[]
+  codexProfilesEnabled?: boolean
+}
+
+export const THIRD_PARTY_CODEX = 'codex-third-party' as const
 
 export const CODEX_PROFILE_SECRET_PREFIX = 'ORCAX_CODEX_RELAY_'
 export const CODEX_PROFILE_ENV = 'ORCA_CODEX_PROFILE_ID'
@@ -274,9 +279,14 @@ export function validatedCodexProfiles(value: unknown): CodexProfile[] {
 }
 
 export function codexProfileSettingsUpdate(updates: CodexProfilesSettings): CodexProfilesSettings {
-  return 'codexProfiles' in updates
-    ? { codexProfiles: validatedCodexProfiles(updates.codexProfiles) }
-    : {}
+  return {
+    ...('codexProfilesEnabled' in updates
+      ? { codexProfilesEnabled: updates.codexProfilesEnabled !== false }
+      : {}),
+    ...('codexProfiles' in updates
+      ? { codexProfiles: validatedCodexProfiles(updates.codexProfiles) }
+      : {})
+  }
 }
 
 export type CodexProfileMutation =

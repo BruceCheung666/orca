@@ -1,13 +1,12 @@
-import { useCallback, useMemo } from 'react'
-import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { listedModelDescribing } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
-import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { keptSetupCatalog } from '../../../../../../src/shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import { THIRD_PARTY_CODEX } from '../../../../../../src/shared/agent-accounts/codex/codex-profiles'
+import { codexProfileModelOptions } from '../../../../../../src/shared/agent-accounts/codex/codex-profile-models'
+import { agentTargetKey } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import {
-  agentPickerEntryOptions,
-  agentPickerModels
-} from '../../../../../../src/shared/agent-launch/picker/agent-launch-picker-catalog'
+  withCodexProfileChoices,
+  type MobileNewTabAgentOption
+} from '../../../agent-launch/mobile-new-tab-agent-options'
+import { useCallback, useMemo } from 'react'
+import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
@@ -24,9 +23,43 @@ import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-age
 import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 import { useMobileRegisteredAgentsState } from '../../agent-session/use-mobile-registered-agent'
+import { buildTargetSessionOptions, buildTargetSwitchPatch } from './mobile-harness-switch-models'
 
-const TARGET_IDS = new Set(['effort', 'fastMode', 'serviceTier'])
-export type MobileHarnessSwitchAgentOption = { agent: string; label: string }
+export { buildTargetSessionOptions, buildTargetSwitchPatch }
+
+export type MobileHarnessSwitchAgentOption = Omit<MobileNewTabAgentOption, 'agent'> & {
+  agent: string
+}
+export function mobileHarnessSwitchRow(
+  entry: MobileHarnessSwitchAgentOption,
+  control: MobileStructuredHarnessSwitch
+) {
+  const { activeAgent, activeCodexProfileId, pendingSwitch } = control
+  const key = agentTargetKey(entry.agent, entry.codexProfileId)
+  const isCurrent =
+    activeAgent !== null && key === agentTargetKey(activeAgent, activeCodexProfileId)
+  const selected = pendingSwitch
+    ? key === agentTargetKey(pendingSwitch.agent, pendingSwitch.codexProfileId)
+    : isCurrent
+  const pick = () => {
+    if (selected) {
+      return
+    }
+    if (isCurrent) {
+      return control.cancelSwitch()
+    }
+    const model = entry.codexProfileModel
+    return control.switchTo(
+      entry.agent,
+      model ? { model } : undefined,
+      model,
+      undefined,
+      entry.agent === 'codex' ? (entry.codexProfileId ?? null) : undefined
+    )
+  }
+  return { key, isCurrent, selected, pick }
+}
+
 export type MobileHarnessSwitchPickerContext = {
   client: RpcClient | null
   hostId: string
@@ -54,153 +87,6 @@ export function harnessSwitchTargetWorktree(worktreeId: string): string | undefi
   return worktreeId.startsWith('id:') ? worktreeId : `id:${worktreeId}`
 }
 
-const targetEntry = (agent: string, catalog: AgentSessionModelCatalogResult) =>
-  isTuiAgent(agent)
-    ? {
-        agent,
-        catalog: keptSetupCatalog(agent, catalog),
-        defaultSurface: 'chat' as const,
-        coherentCatalog: true,
-        terminal: {}
-      }
-    : null
-
-export function buildTargetSessionOptions(args: {
-  pendingSwitch: MobileStructuredHarnessSwitch['pendingSwitch']
-  host: HostModelChoices | null
-  disabled: boolean
-  modelRowLabel?: string
-}): { descriptors: SessionOptionDescriptor[]; modelLabel: string | undefined } {
-  const { pendingSwitch: p, host, disabled, modelRowLabel } = args
-  const entry = p && host ? targetEntry(p.agent, host.catalog) : null
-  if (!p || !entry) {
-    return { descriptors: [], modelLabel: p?.modelLabel }
-  }
-  const models = agentPickerModels(entry, 'chat')
-  const modelId = p.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
-  const modelLabel =
-    (modelId ? listedModelDescribing(models, undefined, modelId)?.label : undefined) ?? p.modelLabel
-  const descriptors: SessionOptionDescriptor[] =
-    models.length > 0 || modelId
-      ? [
-          {
-            id: 'model',
-            label: modelRowLabel ?? '',
-            category: 'model',
-            transport: 'agent-session',
-            settable: models.length > 0 && !disabled,
-            valueSource: p.model ? 'applied' : modelId ? 'default' : 'unknown',
-            kind: {
-              type: 'select',
-              currentValue: modelId,
-              choices: models.map(({ id, label, description, isLegacy, hidden }) => ({
-                value: id,
-                label,
-                ...(description && { description }),
-                ...(isLegacy && { legacy: true as const }),
-                ...(hidden && { hidden: true as const })
-              }))
-            }
-          }
-        ]
-      : []
-  for (const opt of agentPickerEntryOptions(entry, modelId, 'chat')) {
-    if (!TARGET_IDS.has(opt.id)) {
-      continue
-    }
-    const seeded = !p.model ? host?.seed?.[opt.id] : undefined
-    const picked =
-      opt.id === 'fastMode' ? p.fastMode : opt.id === 'effort' ? p.effort : p.serviceTier
-    const base = {
-      id: opt.id,
-      label: opt.label,
-      ...(opt.description && { description: opt.description }),
-      category: opt.category,
-      transport: 'agent-session' as const,
-      settable: !disabled
-    }
-    if (opt.kind.type === 'boolean') {
-      const currentValue =
-        picked !== undefined
-          ? picked === 'true'
-          : seeded !== undefined
-            ? seeded === 'true'
-            : opt.kind.defaultValue
-      descriptors.push({
-        ...base,
-        kind: { type: 'boolean', currentValue },
-        valueSource: picked !== undefined ? 'applied' : 'default'
-      })
-    } else if (opt.kind.choices.length > 0) {
-      const { choices } = opt.kind
-      const validChoice = (candidate: string | undefined): string | undefined =>
-        candidate !== undefined && choices.some((choice) => choice.value === candidate)
-          ? candidate
-          : undefined
-      const validPicked = validChoice(picked)
-      const currentValue =
-        validPicked ?? validChoice(seeded) ?? (opt.kind.defaultValue || undefined)
-      descriptors.push({
-        ...base,
-        kind: {
-          type: 'select',
-          currentValue,
-          choices: opt.kind.choices.map(({ value, label, description }) => ({
-            value,
-            label,
-            ...(description && { description })
-          }))
-        },
-        valueSource: validPicked !== undefined ? 'applied' : currentValue ? 'default' : 'unknown'
-      })
-    }
-  }
-  return { descriptors, modelLabel }
-}
-
-export function buildTargetSwitchPatch(args: {
-  harnessSwitch: MobileStructuredHarnessSwitch
-  host: HostModelChoices | null
-  descriptorId: string
-  value: SessionOptionValue
-}): { agent: string; options: Record<string, string>; modelLabel?: string } | null {
-  const { harnessSwitch, host, descriptorId, value } = args
-  const pending = harnessSwitch.pendingSwitch
-  if (!pending) {
-    return null
-  }
-  const options: Record<string, string> = { ...harnessSwitch.pickedTargetSelection?.options }
-  const entry = host ? targetEntry(pending.agent, host.catalog) : null
-  const models = entry ? agentPickerModels(entry, 'chat') : []
-  if (descriptorId === 'model') {
-    options.model = String(value)
-    const nextOptions = entry
-      ? new Map(agentPickerEntryOptions(entry, options.model, 'chat').map((o) => [o.id, o]))
-      : null
-    for (const id of TARGET_IDS) {
-      const current = options[id]
-      if (!nextOptions || current === undefined) {
-        continue
-      }
-      const next = nextOptions.get(id)
-      if (
-        !next ||
-        (next.kind.type === 'select' &&
-          !next.kind.choices.some((choice) => choice.value === current))
-      ) {
-        delete options[id]
-      }
-    }
-  } else {
-    options[descriptorId] = typeof value === 'boolean' ? String(value) : value
-  }
-  const activeId = options.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
-  const modelLabel =
-    (descriptorId === 'model' ? undefined : harnessSwitch.targetModelLabel) ??
-    (activeId ? listedModelDescribing(models, undefined, activeId)?.label : undefined)
-  return { agent: pending.agent, options, ...(modelLabel && { modelLabel }) }
-}
-
 export function useMobileHarnessSwitchPicker(args: {
   harnessSwitch: MobileStructuredHarnessSwitch
   context: MobileHarnessSwitchPickerContext
@@ -210,7 +96,13 @@ export function useMobileHarnessSwitchPicker(args: {
   const t = useMobileTranslation()
   const modelRowLabel = t('chat.sessionOptionCopy.model', 'Model')
   const { client, hostId, worktreeId, connected, hostCapabilities } = context
-  const { activeAgent, selectedAgent, pendingSwitch, unavailableReason } = harnessSwitch
+  const {
+    activeAgent,
+    activeCodexProfileId,
+    canSwitchCodexProfiles,
+    pendingSwitch,
+    unavailableReason
+  } = harnessSwitch
   const canQuery = Boolean(activeAgent && client && connected && sheetOpen)
   const { detection, settings } = useMobileAgentLaunchQueries({
     hostId,
@@ -225,38 +117,65 @@ export function useMobileHarnessSwitchPicker(args: {
   const agents = useMemo<MobileHarnessSwitchAgentOption[]>(() => {
     const rows: MobileHarnessSwitchAgentOption[] = []
     const seen = new Set<string>()
-    const add = (agent: string, label?: string) => {
-      if (agent && !seen.has(agent)) {
-        seen.add(agent)
-        rows.push({ agent, label: label ?? mobileTuiAgentLabel(agent) })
+    const add = (option: MobileHarnessSwitchAgentOption, first = false) => {
+      const key = agentTargetKey(option.agent, option.codexProfileId)
+      if (!seen.has(key)) {
+        seen.add(key)
+        if (first) {
+          rows.unshift(option)
+        } else {
+          rows.push(option)
+        }
       }
     }
     if (registered.rows && detection.data?.kind === 'detected' && settings.data) {
       const chatAgents = new Set(registered.rows.map((r) => r.agent))
-      for (const opt of newTabAgentOptionsFrom(
-        settings.data.settings,
-        detection.data.detectedAgents
-      )) {
+      const detected = detection.data.detectedAgents
+      const options = newTabAgentOptionsFrom(settings.data.settings, detected)
+      const choices =
+        canSwitchCodexProfiles && !detection.data.repo?.connectionId
+          ? withCodexProfileChoices(options, settings.data.settings, detected.includes('codex'))
+          : options
+      for (const opt of choices) {
         if (chatAgents.has(opt.agent)) {
-          add(opt.agent, opt.label)
+          add(opt)
         }
       }
     }
-    if (activeAgent && !seen.has(activeAgent)) {
-      rows.unshift({ agent: activeAgent, label: mobileTuiAgentLabel(activeAgent) })
-      seen.add(activeAgent)
+    if (activeAgent) {
+      add(
+        {
+          agent: activeAgent,
+          codexProfileId: activeCodexProfileId ?? undefined,
+          label: mobileTuiAgentLabel(activeCodexProfileId ? THIRD_PARTY_CODEX : activeAgent)
+        },
+        true
+      )
     }
-    if (selectedAgent) {
-      add(selectedAgent)
+    if (pendingSwitch) {
+      add({
+        agent: pendingSwitch.agent,
+        codexProfileId: pendingSwitch.codexProfileId ?? undefined,
+        label: mobileTuiAgentLabel(
+          pendingSwitch.codexProfileId ? THIRD_PARTY_CODEX : pendingSwitch.agent
+        )
+      })
     }
     return rows
-  }, [activeAgent, detection.data, registered.rows, selectedAgent, settings.data])
+  }, [
+    activeAgent,
+    activeCodexProfileId,
+    canSwitchCodexProfiles,
+    detection.data,
+    registered.rows,
+    pendingSwitch,
+    settings.data
+  ])
 
+  const profileId = pendingSwitch?.codexProfileId
   const targetAgent =
-    pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent
-      ? pendingSwitch.agent
-      : null
-  const host = useHostTargetModelChoices(client, connected, {
+    pendingSwitch && unavailableReason === null && !profileId ? pendingSwitch.agent : null
+  const hostChoices = useHostTargetModelChoices(client, connected, {
     agent: targetAgent,
     worktree: harnessSwitchTargetWorktree(worktreeId),
     scopeKey: `${hostId}\n${worktreeId}\n${targetAgent ?? ''}`,
@@ -264,6 +183,24 @@ export function useMobileHarnessSwitchPicker(args: {
     supportsEffortDiscovery:
       hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
   })
+  const host = useMemo<HostModelChoices | null>(() => {
+    if (!profileId) {
+      return hostChoices
+    }
+    const profile = agents.find((a) => a.codexProfileId === profileId)
+    const model = profile?.codexProfileModel
+    if (!profile || !model) {
+      return null
+    }
+    return {
+      catalog: {
+        origin: 'probe',
+        fetchedAt: 0,
+        models: codexProfileModelOptions({ model, models: profile.codexProfileModels })
+      },
+      seed: { model }
+    }
+  }, [agents, hostChoices, profileId])
   const disabled = unavailableReason !== null || harnessSwitch.switching
   const { descriptors: targetDescriptors, modelLabel: targetModelLabel } = useMemo(
     () => buildTargetSessionOptions({ pendingSwitch, host, disabled, modelRowLabel }),
@@ -279,7 +216,15 @@ export function useMobileHarnessSwitchPicker(args: {
     async (id: string, value: SessionOptionValue) => {
       const p = buildTargetSwitchPatch({ harnessSwitch, host, descriptorId: id, value })
       const perm = harnessSwitch.pickedTargetSelection?.permissionMode
-      return p ? harnessSwitch.switchTo(p.agent, p.options, p.modelLabel, perm) : false
+      return p
+        ? harnessSwitch.switchTo(
+            p.agent,
+            p.options,
+            p.modelLabel,
+            perm,
+            harnessSwitch.pendingSwitch?.codexProfileId
+          )
+        : false
     },
     [harnessSwitch, host]
   )

@@ -1,4 +1,9 @@
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import {
+  selectedAgentKey,
+  sessionAgentKey,
+  sessionCodexProfileId
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -117,13 +122,21 @@ export async function admitStructuredAgentSessionSend(
   // Refused now, with a reason the composer words, rather than as a card that can never send.
   // Staged targets inherited by non-composer wakes defer refusal to handover so failSwitch
   // records the typed agentSwitchFailed card and clears the stale staged pick.
-  const switchesAgent = structuredAgentSessionSendSwitchesAgent(
-    targetSelection?.agent,
-    record?.provider
-  )
+  // Legacy clients mean the running Codex when they send without a profile binding.
+  const currentProfile = record && sessionCodexProfileId(record)
+  if (
+    currentProfile &&
+    targetSelection?.agent === 'codex' &&
+    targetSelection.codexProfileId === undefined
+  ) {
+    targetSelection = { ...targetSelection, codexProfileId: currentProfile }
+  }
+  const targetAgent = targetSelection && selectedAgentKey(targetSelection)
+  const currentAgent = record ? sessionAgentKey(record) : undefined
+  const switchesAgent = structuredAgentSessionSendSwitchesAgent(targetAgent, currentAgent)
   const pickRefusal =
     switchesAgent && !inheritedFromStaged && record && targetSelection
-      ? refuseUnsupportedTargetPick(context.deps, record, targetSelection.agent)
+      ? refuseUnsupportedTargetPick(context.deps, record, targetSelection)
       : null
   if (pickRefusal) {
     return { ok: false as const, refusal: pickRefusal }
@@ -139,7 +152,7 @@ export async function admitStructuredAgentSessionSend(
   )
   // The card keeps the options it was composed with, as before picks, so turning switching off
   // runs it unchanged. A pick carries its own, kept for its agent; empty means none of the outgoing.
-  if (targetSelection && (targetSelection.options || targetSelection.agent !== record?.provider)) {
+  if (targetSelection && (targetSelection.options || switchesAgent)) {
     targetSelection = {
       ...targetSelection,
       options:
@@ -198,8 +211,8 @@ export async function admitStructuredAgentSessionSend(
         // Never steer a message meant for a newly selected harness into the old harness's running turn.
         deliveryMode: structuredAgentSessionSendDelivery({
           requested: params.delivery,
-          targetAgent: targetSelection?.agent,
-          currentAgent: record?.provider
+          targetAgent,
+          currentAgent
         }),
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),

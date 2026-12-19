@@ -1,3 +1,9 @@
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  displayedSessionAgent,
+  sessionAgentKey,
+  sessionCodexProfileId
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 // Commit an in-chat harness switch once the outgoing harness owes no work.
 
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -55,14 +61,16 @@ export type ProviderSwitchHostContext = Pick<
 }
 
 export function hostSupportsTargetAgent(
-  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'adapter'>,
+  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'adapter' | 'resolveCodexSwitchProfile'>,
   record: AgentSessionRecord,
-  agent: StructuredAgentId
+  { agent, codexProfileId, options }: StructuredAgentSessionTargetSelection
 ): boolean {
+  if (codexProfileId !== undefined && agent !== 'codex') {
+    return false
+  }
   if (
-    agent !== record.provider &&
-    'codexProfileId' in record.accountHome &&
-    record.accountHome.codexProfileId
+    codexProfileId != null &&
+    (record.location.wslDistro || !deps.resolveCodexSwitchProfile?.(codexProfileId, options?.model))
   ) {
     return false
   }
@@ -188,7 +196,7 @@ export async function commitProviderSwitchOnRecord(
     target.provider,
     target.accountHome
   )
-  const switchBoundaryOperationId = `switch:${now}:${target.provider}`
+  const switchBoundaryOperationId = `switch:${now}:${record.lease.runtimeFence}:${target.provider}`
   const handoff =
     hasHistory && !restorePrevious
       ? buildProviderSwitchHandoff({
@@ -200,21 +208,29 @@ export async function commitProviderSwitchOnRecord(
           now
         })
       : undefined
-  const model = target.options?.model
+  const fromId = sessionCodexProfileId(record)
+  const toId = sessionCodexProfileId(target)
+  const fromProfileName = fromId && context.deps.resolveCodexSwitchProfile?.(fromId)?.name
+  const toProfile = toId
+    ? context.deps.resolveCodexSwitchProfile?.(toId, target.options?.model)
+    : undefined
+  const model = target.options?.model ?? toProfile?.model
   // The record commit is the switch; its divider row is derived from it, here or at next open.
   const updated = await context.deps.store.updateRecord(sessionId, {
     kind: 'commit-provider-switch',
     commit: {
       provider: target.provider,
       accountHome: target.accountHome,
-      options: target.options,
+      options: toProfile ? { ...target.options, model: toProfile.model } : target.options,
       permissionMode: target.permissionMode,
       handoff,
       ...(hasHistory
         ? {
             divider: {
-              fromAgent: record.provider,
-              toAgent: target.provider,
+              fromAgent: displayedSessionAgent(record),
+              toAgent: displayedSessionAgent(target),
+              ...(fromProfileName ? { fromProfileName } : {}),
+              ...(toProfile ? { toProfileName: toProfile.name } : {}),
               ...(model ? { toModel: model } : {})
             }
           }
@@ -223,7 +239,7 @@ export async function commitProviderSwitchOnRecord(
       now
     }
   })
-  const providerChanged = record.provider !== target.provider
+  const providerChanged = sessionAgentKey(record) !== sessionAgentKey(target)
   if (providerChanged) {
     context.clearPromptSuggestion?.(sessionId)
   }

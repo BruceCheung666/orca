@@ -1,9 +1,12 @@
+import { THIRD_PARTY_CODEX } from '../../../../../../../shared/agent-accounts/codex/codex-profiles'
+import { agentTargetKey } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentDedicatedChoices } from '../../../../../../../shared/agent-launch/choices/agent-launch-choices'
-import type {
-  AgentPickerDraft,
-  AgentPickerEntry
+import {
+  agentPickerEntryKey,
+  type AgentPickerDraft,
+  type AgentPickerEntry
 } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentSessionModelOption } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
@@ -16,18 +19,12 @@ import type {
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
-import {
-  nativeChatSessionChoiceLabel,
-  nativeChatSessionChoiceShortLabel,
-  type NativeChatSessionOptionSay
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
-import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
 import { codexPickerOffersEffort } from './native-chat-harness-switcher-effort'
 
 /** Composer-side summary of a picked target agent before the next send commits the switch. */
 export type NativeChatComposerPickedSwitch = {
   agent: StructuredAgentId
+  codexProfileId?: string
   model?: string
   effort?: string
   fastMode?: string
@@ -194,20 +191,24 @@ export function buildHarnessSwitcherChatEntries(
   selectedAgent: string,
   liveEffort?: string,
   liveModel?: SessionOptionDescriptor,
-  liveOptions?: readonly SessionOptionDescriptor[]
+  liveOptions?: readonly SessionOptionDescriptor[],
+  activeCodexProfileId?: string | null,
+  activeProfile?: AgentPickerEntry
 ): AgentPickerEntry[] {
+  const activeKey = agentTargetKey(activeAgent, activeCodexProfileId)
   const filtered = entries.filter(
     (entry) =>
       entry.surfaces.includes('chat') ||
-      entry.agent === activeAgent ||
-      entry.agent === selectedAgent
+      agentPickerEntryKey(entry) === activeKey ||
+      agentPickerEntryKey(entry) === selectedAgent
   )
   const listed =
-    isTuiAgent(activeAgent) && !filtered.some((entry) => entry.agent === activeAgent)
+    isTuiAgent(activeAgent) && !filtered.some((entry) => agentPickerEntryKey(entry) === activeKey)
       ? [
           {
             agent: activeAgent,
-            label: structuredAgentLabel(activeAgent),
+            ...(activeCodexProfileId ? { codexProfileId: activeCodexProfileId } : {}),
+            label: structuredAgentLabel(activeCodexProfileId ? THIRD_PARTY_CODEX : activeAgent),
             rows: [],
             surfaces: ['chat'],
             defaultSurface: 'chat',
@@ -221,15 +222,26 @@ export function buildHarnessSwitcherChatEntries(
       : filtered
   // A Default level can't be set on a running session, so its level stands in as the default.
   return listed.map((entry) => {
-    if (entry.agent !== activeAgent) {
+    if (agentPickerEntryKey(entry) !== activeKey) {
       return entry
     }
-    const merged = mergeLiveActiveCatalog(
-      // The running agent is in a chat, whatever the host's roster says of its chat.
-      entry.surfaces.includes('chat') ? entry : { ...entry, surfaces: ['chat', ...entry.surfaces] },
-      liveModel,
-      liveOptions
-    )
+    const merged =
+      activeCodexProfileId && activeProfile
+        ? {
+            ...entry,
+            ...activeProfile,
+            label: entry.label,
+            rows: entry.rows,
+            codexProfileId: activeCodexProfileId
+          }
+        : mergeLiveActiveCatalog(
+            // The running agent is in a chat, whatever the host's roster says of its chat.
+            entry.surfaces.includes('chat')
+              ? entry
+              : { ...entry, surfaces: ['chat', ...entry.surfaces] },
+            liveModel,
+            liveOptions
+          )
     return liveEffort
       ? {
           ...merged,
@@ -240,80 +252,4 @@ export function buildHarnessSwitcherChatEntries(
         }
       : merged
   })
-}
-
-/** The pill's options label; space-joined without dots, skipping a CLI-default pending effort. */
-export function harnessSwitchOptionsLabel(
-  pendingSwitch: NativeChatComposerPickedSwitch | null,
-  liveOptionsLabel: string,
-  say: NativeChatSessionOptionSay
-): string {
-  if (!pendingSwitch) {
-    return liveOptionsLabel.replaceAll(' · ', ' ')
-  }
-  return pendingSwitch.effort && pendingSwitch.effort !== 'default'
-    ? nativeChatSessionChoiceShortLabel(
-        { value: pendingSwitch.effort, label: pendingSwitch.effort },
-        say,
-        'effort'
-      )
-    : ''
-}
-
-// Keep visible value text inside the accessible name for voice control (WCAG 2.5.3).
-const pillAccessibleName = (title: string, value: string, t: Translate = translate): string =>
-  value === title
-    ? title
-    : t('components.native-chat.composer.pillAccessibleName', '{{value0}} {{value1}}', {
-        value0: title,
-        value1: value
-      })
-
-/** Accessible name, tooltip and aria-description for the composer option trigger. */
-export function sessionOptionTriggerCopy(
-  switching: boolean,
-  modelLabel: string,
-  optionsLabel: string,
-  shownAgentLabel: string | null,
-  knownModel: boolean,
-  pendingSwitch: NativeChatComposerPickedSwitch | null,
-  pendingSwitchHint: string | null,
-  effortLabel: string | null,
-  modelTitle: string,
-  optionsTitle: string,
-  t: Translate,
-  say: NativeChatSessionOptionSay
-) {
-  const fallback = t('components.native-chat.composer.modelAndEffort', 'Model and effort')
-  if (!switching) {
-    const tooltipLabel = knownModel
-      ? [modelLabel, effortLabel].filter(Boolean).join(' · ')
-      : fallback
-    const modelName = knownModel ? pillAccessibleName(modelTitle, tooltipLabel, t) : tooltipLabel
-    return {
-      accessibleName: optionsLabel
-        ? `${modelName}, ${pillAccessibleName(optionsTitle, optionsLabel, t)}`
-        : modelName,
-      tooltipLabel,
-      ariaDescription: undefined
-    }
-  }
-  const eff = pendingSwitch?.effort
-  const fullEffort = pendingSwitch
-    ? eff
-      ? eff === 'default'
-        ? t('agentPicker.effortDefault', 'Default')
-        : nativeChatSessionChoiceLabel({ value: eff, label: eff }, say, 'effort')
-      : null
-    : effortLabel
-  const agentPart = shownAgentLabel && shownAgentLabel !== modelLabel ? shownAgentLabel : null
-  const visible = optionsLabel ? `${modelLabel} ${optionsLabel}` : modelLabel
-  return {
-    accessibleName: agentPart ? `${visible}, ${agentPart}` : visible,
-    tooltipLabel:
-      pendingSwitch || knownModel
-        ? [modelLabel, agentPart, fullEffort].filter(Boolean).join(' · ')
-        : (shownAgentLabel ?? fallback),
-    ariaDescription: [fullEffort, pendingSwitchHint].filter(Boolean).join('. ') || undefined
-  }
 }

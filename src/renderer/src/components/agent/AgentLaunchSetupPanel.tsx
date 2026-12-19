@@ -181,7 +181,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     )
   }
   // Hidden while searching in the launch picker; the switcher keeps its effort footer fixed.
-  const optionRows = installed && (isSwitcher || !searching) ? state.optionRows : []
+  const ready = installed && (!entry.codexProfileId || hasModels)
+  const optionRows = ready && (isSwitcher || !searching) ? state.optionRows : []
   const searchInput = (
     <AgentLaunchSetupSearchInput
       {...{ entry, catalogPending, searching }}
@@ -329,11 +330,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                       {...{ entry, modelInArguments, disabled: modelPicksDisabled }}
                       onSelect={pickModel}
                     />
-                    {!hasModels &&
-                    !catalogPending &&
-                    installed &&
-                    !searching &&
-                    props.browseOnTab ? (
+                    {!hasModels && !catalogPending && ready && !searching && props.browseOnTab ? (
                       <AgentPickerModelRow
                         value={`${entry.agent}-default`}
                         label={t('agentPicker.useAgentDefault', '{{agent}} default', {

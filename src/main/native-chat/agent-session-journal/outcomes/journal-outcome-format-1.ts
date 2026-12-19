@@ -79,6 +79,7 @@ const card = lazyZodSchema(() =>
     targetSelection: z
       .object({
         agent: z.string(),
+        codexProfileId: z.string().nullable().optional(),
         options: z.record(z.string(), z.string()).optional(),
         permissionMode: z.string().optional()
       })

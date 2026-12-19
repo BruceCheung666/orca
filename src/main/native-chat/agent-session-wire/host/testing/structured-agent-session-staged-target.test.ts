@@ -123,6 +123,63 @@ function dispatchedText(call: Parameters<QueuedMessageTestRig['dispatch']>): str
 }
 
 describe('staged target selection for non-composer wakes', () => {
+  it('keeps Codex destinations distinct across a busy turn, another profile and a return to the default account', async () => {
+    const first = '10000000-0000-4000-a000-000000000001'
+    const second = '10000000-0000-4000-a000-000000000002'
+    const current = await createQueuedMessageTestRig({
+      restartable: true,
+      hostDeps: {
+        resolveSwitchAccountHome: async () => codexHome,
+        resolveCodexSwitchProfile: (id) => ({
+          name: id === first ? 'First' : 'Second',
+          model: 'relay-model',
+          accountHome: { variable: 'CODEX_HOME', path: `/fixture/${id}`, codexProfileId: id },
+          verify: async () => {}
+        })
+      }
+    })
+    rig = current
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    const running = await current.workingSend()
+    const pick = { agent: 'codex', codexProfileId: first, options: { model: 'relay-model' } }
+    expect(await stageTarget(current, pick)).toMatchObject({
+      ok: true,
+      value: { stagedTargetSelection: pick }
+    })
+    const queued = current.send('for the first profile', undefined, { internal: true })
+    expect(await queued.result).toMatchObject({ ok: true, value: { queued: { state: 'waiting' } } })
+    expect(current.store.getRecord(SESSION)?.accountHome).not.toHaveProperty('codexProfileId')
+    await current.settleAccepted(running, 'ordinary')
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(2))
+    expect(current.store.getRecord(SESSION)?.accountHome).toMatchObject({ codexProfileId: first })
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
+    expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('relay-model')
+    await current.settleAccepted(
+      current.dispatch.mock.calls[1]![0].clientMessageId,
+      'first-profile'
+    )
+
+    const next = current.send('for the second profile', undefined, {
+      fence: current.store.getConversation(SESSION)!.currentFence,
+      targetSelection: { ...pick, codexProfileId: second }
+    })
+    expect(await next.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(3))
+    expect(current.store.getRecord(SESSION)?.accountHome).toMatchObject({ codexProfileId: second })
+    await current.settleAccepted(
+      current.dispatch.mock.calls[2]![0].clientMessageId,
+      'second-profile'
+    )
+    const back = current.send('back on the ordinary account', undefined, {
+      fence: current.store.getConversation(SESSION)!.currentFence,
+      targetSelection: { agent: 'codex', codexProfileId: null }
+    })
+    expect(await back.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(4))
+    expect(current.store.getRecord(SESSION)?.accountHome).toEqual(codexHome)
+    expect(await listDividers(current)).toHaveLength(3)
+  })
+
   it('1. switches to staged antigravity on non-composer wake, clears staged target, writes one divider, and carries handoff', async () => {
     const current = await createRig()
     const first = await current.workingSend()

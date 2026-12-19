@@ -1,19 +1,20 @@
+import {
+  agentTarget,
+  agentTargetKey,
+  selectedAgentKey,
+  sendableTargetSelection
+} from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { structuredTargetSelectionsEqual } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   useHarnessSwitchAvailability,
   type NativeChatHarnessSwitchUnavailable,
   type NativeChatHarnessSwitchUnavailableReason
 } from './use-harness-switch-availability'
-
-export type { NativeChatHarnessSwitchUnavailable, NativeChatHarnessSwitchUnavailableReason }
 import {
   pickedSwitchSummary,
   resolveHarnessSwitchCurrent,
-  sendableTargetSelection,
   setStructuredSessionStagedTarget,
   type OptimisticHarnessSwitchState
 } from './native-chat-harness-switch-rpc'
@@ -32,9 +33,13 @@ import {
   type QueuedMessageCard
 } from '../../../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 
+export type { NativeChatHarnessSwitchUnavailable, NativeChatHarnessSwitchUnavailableReason }
+
 export type NativeChatHarnessSwitchControl = {
   /** Currently active harness of this chat on the host. */
   activeAgent: string
+  activeCodexProfileId?: string | null
+  canSwitchCodexProfiles?: boolean
   /** The pick of another agent the next send carries, or null. */
   pendingSwitch: NativeChatComposerPickedSwitch | null
   /** First waiting queued card that will move the chat to another agent, or null. */
@@ -53,7 +58,8 @@ export type NativeChatHarnessSwitchControl = {
   switchTo: (
     agent: string,
     options?: Readonly<Record<string, string>>,
-    modelLabel?: string
+    modelLabel?: string,
+    codexProfileId?: string | null
   ) => Promise<boolean>
   /** What each send carries while switching is released: the pick, or the chat's own agent. */
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -70,6 +76,7 @@ export function useNativeChatHarnessSwitch(args: {
   sessionId: string
   target: RuntimeClientTarget
   activeAgent: string
+  activeCodexProfileId?: string | null
   fence?: number | null
   stagedTargetSelection?: StructuredAgentSessionTargetSelection | null
   worktreeId?: string
@@ -78,25 +85,17 @@ export function useNativeChatHarnessSwitch(args: {
   hidePendingSwitchNotice?: boolean
   onSwitched?: () => void
 }): NativeChatHarnessSwitchControl | null {
+  const { sessionId, target, activeAgent, activeCodexProfileId, fence } = args
   const {
-    sessionId,
-    target,
-    activeAgent,
-    fence,
     stagedTargetSelection,
     worktreeId,
     transportEnabled,
     queuedCards,
     hidePendingSwitchNotice
   } = args
-  const { released, supported, unavailable } = useHarnessSwitchAvailability(target)
-  const stagedTargetCapability = useStructuredAgentSessionHostCapabilityState(
-    target.kind === 'local' ? null : target,
-    AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
-    true
-  )
-  const stagedTargetSupported =
-    supported && (target.kind === 'local' || stagedTargetCapability === 'supported')
+  const { released, supported, unavailable, canSwitchCodexProfiles, stagedTargetSupported } =
+    useHarnessSwitchAvailability(target)
+  const activeKey = agentTargetKey(activeAgent, activeCodexProfileId)
   // Why the draft: the pick must outlive remounts and restarts until a send carries it.
   const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
   // Unreleased or unsupported, nothing reads a pick, so typing never wakes this hook.
@@ -124,7 +123,7 @@ export function useNativeChatHarnessSwitch(args: {
   const optimisticValid =
     optimistic !== null &&
     optimistic.scopeKey === scopeKey &&
-    optimistic.fromAgent === activeAgent &&
+    optimistic.fromAgent === activeKey &&
     (optimistic.pending ||
       structuredTargetSelectionsEqual(
         stagedTargetSelection ?? undefined,
@@ -139,7 +138,8 @@ export function useNativeChatHarnessSwitch(args: {
     if (!watchesPick || !picked) {
       return
     }
-    const staleForAgent = picked.agent === activeAgent || picked.pickedFromAgent !== activeAgent
+    const staleForAgent =
+      selectedAgentKey(picked) === activeKey || picked.pickedFromAgent !== activeKey
     const clearedByHost =
       stagedTargetSupported && stagedTargetSelection === null && !activeOptimistic
     if (
@@ -149,7 +149,7 @@ export function useNativeChatHarnessSwitch(args: {
       setNativeChatComposerTargetSelection(scopeKey, undefined)
     }
   }, [
-    activeAgent,
+    activeKey,
     activeOptimistic,
     picked,
     scopeKey,
@@ -162,24 +162,28 @@ export function useNativeChatHarnessSwitch(args: {
     async (
       agent: string,
       options?: Readonly<Record<string, string>>,
-      modelLabel?: string
+      modelLabel?: string,
+      codexProfileId?: string | null
     ): Promise<boolean> => {
-      if (unavailable) {
-        return agent === activeAgent
+      // Cancel passes only the running agent. An explicit null selects the ordinary Codex account.
+      const same =
+        agent === activeAgent &&
+        (codexProfileId === undefined || agentTargetKey(agent, codexProfileId) === activeKey)
+      if (unavailable || (codexProfileId && !canSwitchCodexProfiles)) {
+        return same
       }
       if (!transportEnabled || !isAgentSessionProviderSwitchReleased()) {
         return false
       }
       const previousPicked = readNativeChatComposerDraft(scopeKey).targetSelection
-      const nextDraft =
-        agent === activeAgent
-          ? undefined
-          : {
-              agent,
-              ...(options ? { options } : {}),
-              ...(modelLabel ? { modelLabel } : {}),
-              pickedFromAgent: activeAgent
-            }
+      const nextDraft = same
+        ? undefined
+        : {
+            ...agentTarget(agent, canSwitchCodexProfiles ? (codexProfileId ?? null) : undefined),
+            ...(options ? { options } : {}),
+            ...(modelLabel ? { modelLabel } : {}),
+            pickedFromAgent: activeKey
+          }
       if (!setNativeChatComposerTargetSelection(scopeKey, nextDraft)) {
         return false
       }
@@ -190,12 +194,13 @@ export function useNativeChatHarnessSwitch(args: {
       const callScope = scopeKey
       setOptimistic({
         scopeKey: callScope,
-        fromAgent: activeAgent,
+        fromAgent: activeKey,
         target: nextDraft ?? null,
         pending: true
       })
-      const nextTargetSelection: StructuredAgentSessionTargetSelection | null =
-        agent === activeAgent ? null : { agent, ...(options ? { options } : {}) }
+      const nextTargetSelection: StructuredAgentSessionTargetSelection | null = nextDraft
+        ? sendableTargetSelection(nextDraft)
+        : null
       const accepted = await setStructuredSessionStagedTarget({
         target,
         sessionId,
@@ -217,7 +222,7 @@ export function useNativeChatHarnessSwitch(args: {
           ? null
           : {
               scopeKey: callScope,
-              fromAgent: activeAgent,
+              fromAgent: activeKey,
               target: nextDraft ?? null,
               pending: false,
               settledHostBaseline: hostNow ?? null
@@ -227,6 +232,8 @@ export function useNativeChatHarnessSwitch(args: {
     },
     [
       activeAgent,
+      activeKey,
+      canSwitchCodexProfiles,
       fence,
       scopeKey,
       sessionId,
@@ -257,7 +264,7 @@ export function useNativeChatHarnessSwitch(args: {
       return null
     }
     const current = resolveHarnessSwitchCurrent({
-      activeAgent,
+      activeAgent: activeKey,
       picked,
       activeOptimistic,
       stagedTargetSelection,
@@ -266,6 +273,8 @@ export function useNativeChatHarnessSwitch(args: {
     const sendReleased = transportEnabled && released
     return {
       activeAgent,
+      activeCodexProfileId,
+      canSwitchCodexProfiles,
       pendingSwitch: current ? pickedSwitchSummary(current) : null,
       queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
       selectedAgent: current?.agent ?? activeAgent,
@@ -275,7 +284,9 @@ export function useNativeChatHarnessSwitch(args: {
       switchTo,
       ...(sendReleased
         ? {
-            targetSelection: current ? sendableTargetSelection(current) : { agent: activeAgent }
+            targetSelection: current
+              ? sendableTargetSelection(current)
+              : agentTarget(activeAgent, canSwitchCodexProfiles ? activeCodexProfileId : undefined)
           }
         : {}),
       ...(current
@@ -291,6 +302,9 @@ export function useNativeChatHarnessSwitch(args: {
     supported,
     released,
     activeAgent,
+    activeKey,
+    activeCodexProfileId,
+    canSwitchCodexProfiles,
     picked,
     activeOptimistic,
     stagedTargetSelection,

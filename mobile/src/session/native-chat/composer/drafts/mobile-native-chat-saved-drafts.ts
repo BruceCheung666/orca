@@ -30,10 +30,7 @@ export type MobileNativeChatInFlightSend = {
   targetSelection?: StructuredAgentSessionTargetSelection
 }
 
-export type MobileNativeChatSavedTargetSelection = {
-  agent: string
-  options?: Readonly<Record<string, string>>
-  permissionMode?: string
+export type MobileNativeChatSavedTargetSelection = StructuredAgentSessionTargetSelection & {
   modelLabel?: string
   pickedFromAgent: string
 }
@@ -122,6 +119,7 @@ const parseTarget = (value: unknown): StructuredAgentSessionTargetSelection | un
   isStructuredAgentSessionTargetSelection(value)
     ? {
         agent: value.agent,
+        ...(value.codexProfileId !== undefined && { codexProfileId: value.codexProfileId }),
         ...(value.options && { options: { ...value.options } }),
         ...(value.permissionMode && { permissionMode: value.permissionMode })
       }

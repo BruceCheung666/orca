@@ -1,3 +1,4 @@
+import { targetsSessionAgent } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -9,7 +10,6 @@ import { isAgentSessionRefusalError } from '../../../../shared/agent-session/fai
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   restoreJournalSqlFailure,
@@ -54,11 +54,26 @@ export async function resolveQueuedStructuredAgentSessionTarget(
   target: StructuredAgentSessionTargetSelection
 ): Promise<AgentSessionAccountHome | null> {
   const record = context.deps.store.getRecord(sessionId)
-  if (!record || target.agent === record.provider) {
+  if (!record || targetsSessionAgent(target, record)) {
     return null
   }
-  if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
+  if (!hostSupportsTargetAgent(context.deps, record, target)) {
     throw new QueuedSwitchFailure('unavailable')
+  }
+  if (target.codexProfileId != null) {
+    const profile = context.deps.resolveCodexSwitchProfile?.(
+      target.codexProfileId,
+      target.options?.model
+    )
+    if (!profile) {
+      throw new QueuedSwitchFailure('unavailable')
+    }
+    try {
+      await profile.verify()
+    } catch {
+      throw new QueuedSwitchFailure('noAccount')
+    }
+    return profile.accountHome
   }
   const resolveHome = context.deps.resolveSwitchAccountHome
   if (!resolveHome) {
@@ -83,10 +98,11 @@ export async function failSwitch(
   session: StructuredAgentSessionHostSession,
   record: AgentSessionRecord,
   submission: AgentJournalSubmission,
-  toAgent: StructuredAgentId,
+  target: StructuredAgentSessionTargetSelection,
   cause?: AgentSessionAgentSwitchFailureCause
 ): Promise<'continue'> {
-  await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
+  const toAgent = target.agent
+  await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, target)
   const fence = record.lease.runtimeFence
   const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
   const words = agentSessionFailureWords(
@@ -146,10 +162,10 @@ export async function isIndependentTargetlessTurn(
 export function refusalFor(
   ctx: ProviderSwitchHostContext,
   record: AgentSessionRecord,
-  agent: StructuredAgentId
+  target: StructuredAgentSessionTargetSelection
 ): AgentSessionAgentSwitchFailureCause | undefined {
-  if (queuedPickApprovalRefusal(agent, record)) {
+  if (queuedPickApprovalRefusal(target.agent, record)) {
     return 'approvals'
   }
-  return hostSupportsTargetAgent(ctx.deps, record, agent) ? undefined : 'unavailable'
+  return hostSupportsTargetAgent(ctx.deps, record, target) ? undefined : 'unavailable'
 }

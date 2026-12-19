@@ -89,10 +89,18 @@ export function ProjectedAgentMenuItems({
     }
   } = model
   const detectionError = needsServerUpdate || (detectedIds === null && detectionFailed)
-  const zeroReady = isAgentMenuZeroReady(model)
+  const profiles = codexProfileMenuRows(model)
+  const zeroReady = !profiles.length && isAgentMenuZeroReady(model)
+  const listedRows = listAgentMenuRows(rows)
+  const after = listedRows.findIndex(
+    (row) => row.agent === 'codex' && row.kind !== 'chat-unavailable'
+  )
+  const profileItems = (
+    <CodexProfileMenuRows model={model} rows={profiles} disabled={disabled} runLaunch={runLaunch} />
+  )
   return (
     <>
-      {detectionError || (!zeroReady && rows.length === 0) ? (
+      {detectionError || (!zeroReady && rows.length === 0 && !profiles.length) ? (
         <DropdownMenuItem variant="launch" disabled>
           <span className="font-normal text-muted-foreground">
             {needsServerUpdate
@@ -135,7 +143,7 @@ export function ProjectedAgentMenuItems({
           hideAgentSettings
         />
       ) : (
-        listAgentMenuRows(rows).map((row, index, listedRows) => {
+        listedRows.map((row, index) => {
           const { agent } = row
           const label = getCatalogEntry(agent)?.label ?? agent
           // Chat rows come first; the rows that open a terminal start their own group.
@@ -198,18 +206,12 @@ export function ProjectedAgentMenuItems({
                   {rowContent}
                 </DropdownMenuItem>
               )}
-              {agent === 'codex' ? (
-                <CodexProfileMenuRows
-                  model={model}
-                  rows={codexProfileMenuRows(model)}
-                  disabled={disabled}
-                  runLaunch={runLaunch}
-                />
-              ) : null}
+              {index === after ? profileItems : null}
             </React.Fragment>
           )
         })
       )}
+      {after === -1 && !detectionError ? profileItems : null}
       <OpenAgentSettingsMenuItem />
     </>
   )

@@ -1,3 +1,5 @@
+import { agentTargetKey } from '../lifecycle/provider-switch/agent-session-target'
+import { THIRD_PARTY_CODEX } from '../../agent-accounts/codex/codex-profiles'
 // Derive hold labels on the client; the wire carries queue state, not presentation wording.
 
 import { acpSteerCommandText } from '../requests/acp-command-text'
@@ -106,6 +108,7 @@ type QueuedMessageCardSession = {
   nextWhileMonitoring?: string | null
   /** The chat's current agent, used to tag cards that will switch to another agent. */
   chatAgent?: string
+  codexProfileId?: string | null
   /** Draw a steer on its way into the running turn as the person's message, not as a card. */
   steersInTranscript?: true
 }
@@ -150,23 +153,19 @@ export function projectQueuedMessageCards(
     // Orca's own sends and automation runs are not the person's, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
   // Establish semantic membership before handoff filtering, including during catch-up.
-  let agent = session.chatAgent
+  const current = session.chatAgent && agentTargetKey(session.chatAgent, session.codexProfileId)
+  let agent = current
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
-    const targetsOtherAgent =
-      message.targetAgent !== undefined &&
-      session.chatAgent !== undefined &&
-      message.targetAgent !== session.chatAgent
-    let switchesTo: string | undefined
-    if (message.targetAgent) {
-      // Returned/paused cards will not auto-drain ahead of waiting cards, so compare them against chatAgent without advancing the cursor.
-      const priorAgent = resumeEligible ? agent : session.chatAgent
-      if (priorAgent !== undefined && message.targetAgent !== priorAgent) {
-        switchesTo = message.targetAgent
-      }
-      if (resumeEligible) {
-        agent = message.targetAgent
-      }
+    const target =
+      message.targetAgent && agentTargetKey(message.targetAgent, message.targetCodexProfileId)
+    const targetsOtherAgent = target !== undefined && current !== undefined && target !== current
+    // Paused and returned cards don't advance the automatic queue.
+    const prior = resumeEligible ? agent : current
+    const label = message.targetCodexProfileId ? THIRD_PARTY_CODEX : message.targetAgent
+    const switchesTo = target && prior && target !== prior ? label : undefined
+    if (resumeEligible && target) {
+      agent = target
     }
     const hold: QueuedMessageCardHold =
       message.state === 'returned'

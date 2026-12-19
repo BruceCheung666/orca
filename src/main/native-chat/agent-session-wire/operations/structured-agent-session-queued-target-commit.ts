@@ -1,3 +1,7 @@
+import {
+  selectedAgentKey,
+  targetsSessionAgent
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionAgentSwitchFailureCause } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -121,7 +125,7 @@ export function createHostSwitchHandoverHooks(
         (record.stagedTargetSelection === undefined
           ? input.deps.resolveDefaultTargetSelection?.(record)
           : undefined)
-      if (!candidate || candidate.agent === record.provider) {
+      if (!candidate || targetsSessionAgent(candidate, record)) {
         return 'ready'
       }
       const derived = explicitTarget === undefined
@@ -160,19 +164,19 @@ export function createHostSwitchHandoverHooks(
               ? ctx.deps.resolveDefaultTargetSelection?.(record)
               : undefined
         }
-        if (!target || target.agent === record.provider) {
+        if (!target || targetsSessionAgent(target, record)) {
           return 'ready'
         }
       }
       if (await sessionOwesWorkForProviderSwitch(ctx, sessionId, session)) {
         return 'stop'
       }
-      const initialRefusal = refusalFor(ctx, record, target.agent)
+      const initialRefusal = refusalFor(ctx, record, target)
       if (initialRefusal) {
         if (lookups.get(sessionId)?.clientMessageId === submission.clientMessageId) {
           lookups.delete(sessionId)
         }
-        return failSwitch(ctx, sessionId, session, record, submission, target.agent, initialRefusal)
+        return failSwitch(ctx, sessionId, session, record, submission, target, initialRefusal)
       }
       const mode = queuedPickPermissionMode(
         target.agent,
@@ -180,7 +184,12 @@ export function createHostSwitchHandoverHooks(
         record,
         ctx.deps.configuredPermissionMode
       )
-      const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}`
+      const flightKey = JSON.stringify([
+        sessionId,
+        selectedAgentKey(target),
+        target.options?.model,
+        mode
+      ])
       const existing = lookups.get(sessionId)
       if (
         existing?.session !== session ||
@@ -195,7 +204,7 @@ export function createHostSwitchHandoverHooks(
       if (existing.state === 'failed' || !existing.accountHome) {
         lookups.delete(sessionId)
         const cause = existing.state === 'failed' ? existing.cause : 'noAccount'
-        return failSwitch(ctx, sessionId, session, record, submission, target.agent, cause)
+        return failSwitch(ctx, sessionId, session, record, submission, target, cause)
       }
       if (session.child) {
         await ctx.stopAgent(sessionId, { cause: 'evict', resting: true })
@@ -221,7 +230,7 @@ export function createHostSwitchHandoverHooks(
           latest.stagedTargetSelection === undefined
             ? ctx.deps.resolveDefaultTargetSelection?.(latest)
             : undefined
-        if (!rechecked || rechecked.agent === latest.provider) {
+        if (!rechecked || targetsSessionAgent(rechecked, latest)) {
           lookups.delete(sessionId)
           return 'ready'
         }
@@ -231,20 +240,20 @@ export function createHostSwitchHandoverHooks(
           latest,
           ctx.deps.configuredPermissionMode
         )
-        if (rechecked.agent !== target.agent || recheckedMode !== mode) {
+        if (selectedAgentKey(rechecked) !== selectedAgentKey(target) || recheckedMode !== mode) {
           lookups.delete(sessionId)
           return 'continue'
         }
         target = rechecked
       }
-      if (target.agent === latest.provider) {
+      if (targetsSessionAgent(target, latest)) {
         lookups.delete(sessionId)
         return 'ready'
       }
-      const latestRefusal = refusalFor(ctx, latest, target.agent)
+      const latestRefusal = refusalFor(ctx, latest, target)
       if (latestRefusal) {
         lookups.delete(sessionId)
-        return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
+        return failSwitch(ctx, sessionId, session, latest, submission, target, latestRefusal)
       }
       lookups.delete(sessionId)
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {

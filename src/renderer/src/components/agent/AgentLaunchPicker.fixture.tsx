@@ -303,7 +303,10 @@ export const newTabProfile = defineFixture({
       }}
     />
   ),
-  interact: () => openCodexSetup('Codex · Example API')
+  interact: () =>
+    openCodexSetup(
+      `${translate('settings.agents.codexProfiles.title', 'Third-party Codex')} · Example API`
+    )
 })
 
 export const newTabSubmenuCodex = defineFixture({

@@ -29,6 +29,16 @@ export type AgentSessionAccountHome =
   | LegacyAgentSessionAccountHome
   | OpenCodeAgentSessionAccountHome
 
+export type CodexSwitchProfileResolver = (
+  id: string,
+  model?: string
+) => {
+  name: string
+  model: string
+  accountHome: AgentSessionAccountHome
+  verify: () => Promise<void>
+} | null
+
 /** The account `agent` launches under in a chat's location, for the permission mode it runs with. */
 export type SwitchAccountHomeResolver = (
   agent: StructuredAgentId,

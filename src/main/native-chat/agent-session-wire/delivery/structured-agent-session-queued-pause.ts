@@ -15,6 +15,14 @@ import type { StructuredAgentSessionLogger } from '../host/structured-agent-sess
 
 type PauseJournal = Pick<AgentSessionJournal, 'queuedMessages'>
 
+/** Compare presence first, including unknown reasons. */
+export function sameQueuePause(
+  previous: { reason?: string } | null,
+  next: { reason?: string } | null
+): boolean {
+  return (previous === null) === (next === null) && previous?.reason === next?.reason
+}
+
 export async function structuredQueuePauses(journal: PauseJournal): Promise<DerivedQueuePause[]> {
   return journal.queuedMessages.pauses()
 }

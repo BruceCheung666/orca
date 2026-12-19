@@ -1,7 +1,14 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type {
-  NewTabAgentMenuRow,
+import {
+  THIRD_PARTY_CODEX,
+  type CodexProfilesSettings
+} from '../../../../../shared/agent-accounts/codex/codex-profiles'
+import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  type NewTabAgentMenuRow,
+  type NewTabAgentMenuSettings,
+  agentMenuRowReady,
   buildNewTabAgentMenuRows
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { UseDetectedAgentsResult } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
@@ -14,6 +21,7 @@ export type NewTabAgentMenuModel =
   | {
       state: 'settled'
       codexProfiles?: GlobalSettings['codexProfiles']
+      codexProfileRow?: NewTabAgentMenuRow
       rows: ReturnType<typeof buildNewTabAgentMenuRows>
       detection: UseDetectedAgentsResult
       /** The default these rows were ordered by, so the new-agent badge marks the same agent. */
@@ -29,6 +37,42 @@ export type NewTabAgentMenuModel =
         key: string
       }
     }
+
+type MenuSettings = (NewTabAgentMenuSettings & CodexProfilesSettings) | null | undefined
+
+export function menuDetectionScope(settings: MenuSettings) {
+  return settings?.codexProfilesEnabled !== false &&
+    settings?.codexProfiles?.length &&
+    settings.disabledTuiAgents?.includes('codex')
+    ? 'all'
+    : 'enabled'
+}
+
+export function codexProfileMenuSource(
+  settings: MenuSettings,
+  inventory: Omit<Parameters<typeof buildNewTabAgentMenuRows>[0], 'settings' | 'chatAgents'>,
+  executionHostId?: NewTabAgentMenuRow['executionHostId']
+) {
+  if (
+    settings?.codexProfilesEnabled === false ||
+    !settings?.codexProfiles?.length ||
+    inventory.hostChatAnswer('codex') === 'wsl'
+  ) {
+    return {}
+  }
+  const codex =
+    nativeChatPreferenceFor(settings, THIRD_PARTY_CODEX) ||
+    (!inventory.detectedOnHost?.includes('codex') && inventory.chatProgram('codex') === 'available')
+  const row = buildNewTabAgentMenuRows({
+    ...inventory,
+    settings: { nativeChatProviders: { codex } },
+    detectedOnHost: inventory.detectedOnHost?.filter((agent) => agent === 'codex') ?? null,
+    chatAgents: ['codex']
+  }).find(agentMenuRowReady)
+  return row
+    ? { codexProfiles: settings.codexProfiles, codexProfileRow: { ...row, executionHostId } }
+    : {}
+}
 
 /** A launch whose workspace may not exist yet, or that starts in a directory of its own. */
 export type AgentMenuRowsTarget = {
@@ -55,6 +99,9 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
     [
       a.defaultTuiAgent,
       a.codexProfiles,
+      a.codexProfileRow?.kind,
+      a.codexProfileRow?.executionHostId,
+      a.codexProfileRow?.kind === 'cli' && a.codexProfileRow.chat,
       a.terminalPending,
       x?.key,
       x?.launchCwd,
@@ -89,6 +136,9 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
     [
       b.defaultTuiAgent,
       b.codexProfiles,
+      b.codexProfileRow?.kind,
+      b.codexProfileRow?.executionHostId,
+      b.codexProfileRow?.kind === 'cli' && b.codexProfileRow.chat,
       b.terminalPending,
       y?.key,
       y?.launchCwd,

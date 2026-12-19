@@ -51,6 +51,8 @@ export function useBotChatHarnessSwitch(
     const { switchTo, activeAgent, selectedAgent } = control
     return {
       ...control,
+      // Home Chat also changes the bot's default, which cannot store a host-specific profile.
+      canSwitchCodexProfiles: false,
       switchTo: async (
         agent: string,
         options?: Readonly<Record<string, string>>,

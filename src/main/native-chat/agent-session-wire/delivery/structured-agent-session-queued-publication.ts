@@ -1,8 +1,13 @@
+import {
+  sessionAgentKey,
+  sessionCodexProfileId
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
   type AgentSessionQueueBatchBlock,
   type AgentSessionQueuedMessage,
+  queuedMessageTarget,
   type AgentSessionQueuePause
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
@@ -18,7 +23,7 @@ import {
   visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
-import { structuredQueuePauses } from './structured-agent-session-queued-pause'
+import { sameQueuePause, structuredQueuePauses } from './structured-agent-session-queued-pause'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -131,9 +136,7 @@ function computePublishedQueuedMessages(
       ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
       ...(returnedRejection ? { returnedRejection } : {}),
       ...(steers ? { steers: true as const } : {}),
-      ...(publishTargetAgent && row.targetSelection
-        ? { targetAgent: row.targetSelection.agent }
-        : {})
+      ...(publishTargetAgent && row.targetSelection ? queuedMessageTarget(row.targetSelection) : {})
     })
   }
   return published
@@ -169,14 +172,14 @@ const batchMemos = new WeakMap<
 function publishBatchBlock(
   { list, rows }: ListMemo,
   paused: boolean,
-  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence'> | null,
+  record: Pick<AgentSessionRecord, 'provider' | 'providerSwitchedAtFence' | 'accountHome'> | null,
   currentBlock: AgentSessionQueueBatchBlock | undefined
 ): AgentSessionQueuedMessage[] {
   const first = list[0]
   if (!first?.batchRevision) {
     return list
   }
-  const currentAgent = record?.provider
+  const currentAgent = record ? sessionAgentKey(record) : undefined
   const picksApply = isAgentSessionProviderSwitchReleased()
   const switchedAtFence = record?.providerSwitchedAtFence
   const key = `${Number(paused)}:${currentAgent ?? ''}:${Number(picksApply)}:${switchedAtFence ?? ''}`
@@ -193,9 +196,10 @@ function publishBatchBlock(
     )
     compatibility = queueBatchCompatibility(
       rows.filter((row) => shown.has(row.messageId)),
-      currentAgent,
+      record?.provider,
       picksApply,
-      switchedAtFence
+      switchedAtFence,
+      record ? sessionCodexProfileId(record) : undefined
     ).block
   }
   const block = currentBlock ?? compatibility
@@ -239,14 +243,6 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   }
   listMemos.set(journal, next)
   return next
-}
-
-/** Compare presence first, including unknown reasons. */
-function sameQueuePause(
-  previous: { reason?: string } | null,
-  next: { reason?: string } | null
-): boolean {
-  return (previous === null) === (next === null) && previous?.reason === next?.reason
 }
 
 /** `inLane`: the caller already holds the chat's command lane, which is not reentrant. Null when

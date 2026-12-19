@@ -1,3 +1,8 @@
+import { THIRD_PARTY_CODEX } from '../../../../../../src/shared/agent-accounts/codex/codex-profiles'
+import {
+  agentTargetKey,
+  selectedAgentKey
+} from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { useContext, useMemo } from 'react'
 import { queuedMessageCardLine } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
@@ -13,10 +18,12 @@ const PAUSED = { reason: 'failed' } as const
 export function MobileNativeChatOfflineQueue({
   queue,
   agent,
+  codexProfileId,
   sessionId
 }: {
   queue: Queue
   agent?: string | null
+  codexProfileId?: string | null
   sessionId: string | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
@@ -24,15 +31,19 @@ export function MobileNativeChatOfflineQueue({
   const { ready } = queue
   const { offline } = queue.composerLock
   const cards = useMemo(() => {
-    let prior = agent ?? undefined
+    let prior = agent ? agentTargetKey(agent, codexProfileId) : undefined
     let pausedAhead = false
     const built: MobileQueuedMessageCard[] = []
     for (const send of queue.sends) {
+      const target = send.targetSelection
+      const key = target && selectedAgentKey(target)
       const switchesTo =
-        send.targetSelection?.agent && send.targetSelection.agent !== prior
-          ? send.targetSelection.agent
+        target && key !== prior
+          ? target.codexProfileId
+            ? THIRD_PARTY_CODEX
+            : target.agent
           : undefined
-      prior = send.targetSelection?.agent ?? prior
+      prior = key ?? prior
       // A message on its way leaves the box; it comes back paused only if it didn't go.
       if (send.sending) {
         continue
@@ -82,7 +93,7 @@ export function MobileNativeChatOfflineQueue({
       })
     }
     return built
-  }, [agent, hostName, offline, queue.sends, ready, t])
+  }, [agent, codexProfileId, hostName, offline, queue.sends, ready, t])
   if (cards.length === 0) {
     return null
   }

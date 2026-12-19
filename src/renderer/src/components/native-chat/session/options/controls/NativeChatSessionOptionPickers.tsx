@@ -1,3 +1,5 @@
+import { CodexProfileLabel } from '@/components/agent/CodexProfileLabel'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
@@ -12,12 +14,7 @@ import {
   type SessionOptionValue
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
-  nativeChatModelPillLabel,
-  nativeChatOptionValuesLabel,
-  nativeChatOptionsPillTitle,
   nativeChatSessionOptionActionLabel,
-  nativeChatSessionChoiceLabel,
-  selectedNativeChatChoice,
   nativeChatSessionOptionDisabledReason
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
@@ -33,16 +30,12 @@ import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-c
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
-import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
 import { codexProfilePicker } from './codex-profile-picker'
-import {
-  harnessSwitchOptionsLabel,
-  sessionOptionTriggerCopy
-} from './native-chat-harness-switcher-options'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { useNativeChatViewGuard } from '../../../pane/ownership/native-chat-view-memory'
+import { sessionOptionPresentation } from './native-chat-session-option-trigger-copy'
 
 export type NativeChatSessionOptionPickersProps = {
   surface: SessionOptionsSurface | null
@@ -83,21 +76,27 @@ function SessionOptionPopover(props: {
   const current =
     model.kind.type === 'select' ? (model.fallbackModel ?? model.kind.currentValue) : undefined
   const profile = useMemo(
-    () => (codexProfileCatalog ? codexProfilePicker(codexProfileCatalog, current) : null),
+    () =>
+      codexProfileCatalog !== undefined
+        ? codexProfilePicker(codexProfileCatalog ?? { origin: 'unknown' }, current)
+        : null,
     [codexProfileCatalog, current]
   )
   const isProfile = codexProfileCatalog !== undefined
-  const canSwitch = !isProfile && isAgentSessionProviderSwitchReleased()
+  const canSwitch =
+    isAgentSessionProviderSwitchReleased() &&
+    (!isProfile || props.harnessSwitch?.canSwitchCodexProfiles)
   const harnessSwitch = canSwitch ? props.harnessSwitch : profile
-  const canOpen = isProfile
-    ? Boolean(profile && model.settable && !pendingIds.has(model.id))
-    : Boolean(harnessSwitch) ||
-      [model, ...options].some(
-        (descriptor) =>
-          descriptor.settable &&
-          !pendingIds.has(descriptor.id) &&
-          (!props.isWorking || descriptor.transport === 'agent-session')
-      )
+  const canOpen =
+    isProfile && !canSwitch
+      ? Boolean(codexProfileCatalog && model.settable && !pendingIds.has(model.id))
+      : Boolean(harnessSwitch) ||
+        [model, ...options].some(
+          (descriptor) =>
+            descriptor.settable &&
+            !pendingIds.has(descriptor.id) &&
+            (!props.isWorking || descriptor.transport === 'agent-session')
+        )
   // Why here: this unmounts with the pill, so a picker that went away comes back closed.
   const [open, setOpen] = useState(Boolean(props.defaultOpen))
   const [seenRequest, setSeenRequest] = useState<NativeChatOptionPickerRequest | null>(null)
@@ -122,61 +121,17 @@ function SessionOptionPopover(props: {
     wasOpen.current = open
   }, [open, demandModelCatalog, checkCliUpdate, harnessSwitch])
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
-  const modelTitle = t('components.native-chat.composer.model', 'Model')
-  const liveModelLabel = nativeChatModelPillLabel(model, say)
-  const effort = options.find((option) => option.id === 'effort')
-  const effortChoice =
-    effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
-  const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
-  const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
-  const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
-  const targetSelection = harnessSwitch?.pickedTargetSelection
-  const shownAgent = isProfile ? 'codex' : (harnessSwitch?.selectedAgent ?? null)
-  const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
-  const modelLabel =
-    harnessSwitch?.targetModelLabel ??
-    targetSelection?.options?.model ??
-    (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
-  const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
-  const optionsLabel = harnessSwitch
-    ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
-    : liveOptionsLabel
-  const effortLabel = effortChoice
-    ? nativeChatSessionChoiceLabel(effortChoice, say, 'effort')
-    : null
-  const pendingSwitchHint = harnessSwitch?.hidePendingSwitchNotice
-    ? null
-    : pendingSwitch
-      ? t(
-          'components.native-chat.harnessSwitch.pendingNextTurn',
-          'Switches to {{agent}} for your next message',
-          { agent: structuredAgentLabel(pendingSwitch.agent) }
-        )
-      : queuedSwitch
-        ? t(
-            'components.native-chat.harnessSwitch.queuedMessageSwitchesTo',
-            'Queued message switches to {{agent}}',
-            { agent: structuredAgentLabel(queuedSwitch.agent) }
-          )
-        : null
   const {
-    accessibleName,
-    tooltipLabel: baseTooltipLabel,
-    ariaDescription
-  } = sessionOptionTriggerCopy(
-    Boolean(harnessSwitch),
+    shownProfile,
+    shownAgent,
+    pendingSwitch,
     modelLabel,
     optionsLabel,
-    shownAgentLabel,
-    Boolean(knownModel),
-    pendingSwitch,
     pendingSwitchHint,
-    effortLabel,
-    modelTitle,
-    nativeChatOptionsPillTitle(options, say),
-    t,
-    say
-  )
+    accessibleName,
+    baseTooltipLabel,
+    ariaDescription
+  } = sessionOptionPresentation(model, options, harnessSwitch, isProfile, t)
   const modelReason = nativeChatSessionOptionDisabledReason(model.disabledReason, say)
   const optionsReason =
     options.length > 0 && options.every((descriptor) => !descriptor.settable)
@@ -207,36 +162,47 @@ function SessionOptionPopover(props: {
     props.onAction(descriptor)
   }
 
+  const trigger = (name?: string | null) => (
+    <NativeChatSessionOptionPickerTrigger
+      agentIcon={shownAgent}
+      compactAgentIcon={shownAgent ?? props.agent}
+      modelLabel={name ? `${name} · ${modelLabel}` : modelLabel}
+      optionsLabel={optionsLabel}
+      tooltipLabel={name ? `${name} · ${baseTooltipLabel}` : baseTooltipLabel}
+      pendingSwitchHint={pendingSwitchHint}
+      accessibleName={name ? `${name} · ${accessibleName}` : accessibleName}
+      ariaDescription={ariaDescription}
+      disabled={!canOpen}
+      disabledReason={harnessSwitch?.switchTo ? null : (modelReason ?? optionsReason)}
+      dispatched={
+        !pendingSwitch &&
+        (sessionOptionDispatchUnconfirmed(model) || options.some(sessionOptionDispatchUnconfirmed))
+      }
+      triggerRef={focusReturn.triggerRef}
+      // Why: a popover trigger opens on Enter and Space only; a menu also takes ArrowDown.
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowDown' && canOpen) {
+          event.preventDefault()
+          setOpen(true)
+        }
+      }}
+    />
+  )
   return (
     <Popover
-      open={open && codexProfileCatalog !== null}
+      open={open && (canSwitch || codexProfileCatalog !== null)}
       onOpenChange={(next) => setOpen(next && canOpen)}
     >
-      <NativeChatSessionOptionPickerTrigger
-        agentIcon={shownAgent}
-        compactAgentIcon={shownAgent ?? props.agent}
-        modelLabel={modelLabel}
-        optionsLabel={optionsLabel}
-        tooltipLabel={baseTooltipLabel}
-        pendingSwitchHint={pendingSwitchHint}
-        accessibleName={accessibleName}
-        ariaDescription={ariaDescription}
-        disabled={!canOpen}
-        disabledReason={harnessSwitch?.switchTo ? null : (modelReason ?? optionsReason)}
-        dispatched={
-          !pendingSwitch &&
-          (sessionOptionDispatchUnconfirmed(model) ||
-            options.some(sessionOptionDispatchUnconfirmed))
-        }
-        triggerRef={focusReturn.triggerRef}
-        // Why: a popover trigger opens on Enter and Space only; a menu also takes ArrowDown.
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' && canOpen) {
-            event.preventDefault()
-            setOpen(true)
-          }
-        }}
-      />
+      {shownProfile ? (
+        <CodexProfileLabel
+          id={shownProfile}
+          executionHostId={getRuntimeTargetHostId(harnessSwitch?.target ?? { kind: 'local' })}
+        >
+          {trigger}
+        </CodexProfileLabel>
+      ) : (
+        trigger()
+      )}
       <PopoverContent
         // Why end: the pill's label changes under an open picker; only its right edge stays put.
         align="end"
@@ -292,7 +258,8 @@ function SessionOptionPopover(props: {
         {harnessSwitch ? (
           open ? (
             <NativeChatHarnessSwitcherPopover
-              key={profile ? current : undefined}
+              key={profile && !canSwitch ? current : undefined}
+              activeProfile={profile}
               harnessSwitch={harnessSwitch}
               model={model}
               options={options}

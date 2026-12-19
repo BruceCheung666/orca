@@ -28,6 +28,8 @@ export type StructuredAgentSessionSendControl = {
 
 export type StructuredAgentSessionTargetSelection = {
   agent: StructuredAgentId
+  /** An explicit null selects ordinary Codex. Older clients omit the binding. */
+  codexProfileId?: string | null
   options?: Readonly<Record<string, string>>
   permissionMode?: string
 }

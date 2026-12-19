@@ -35,6 +35,7 @@ export function useStructuredAgentSessionSends(args: {
   sessionId: string
   target: RuntimeClientTarget
   activeAgent: string
+  codexProfileId?: string | null
   fence: number | null
   cursor?: AgentJournalCursor | null
   submissions: readonly AgentJournalSubmission[]
@@ -55,6 +56,7 @@ export function useStructuredAgentSessionSends(args: {
 }) {
   const {
     activeAgent,
+    codexProfileId,
     cursor,
     fence,
     historyLoaded,
@@ -126,7 +128,8 @@ export function useStructuredAgentSessionSends(args: {
         requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
         queueSupported: queue.capability === 'supported',
         targetSelection: request?.targetSelection,
-        currentAgent: activeAgent
+        currentAgent: activeAgent,
+        currentCodexProfileId: codexProfileId
       })
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
       const sent = sendStructuredAgentSessionMessage({
@@ -163,6 +166,7 @@ export function useStructuredAgentSessionSends(args: {
     },
     [
       activeAgent,
+      codexProfileId,
       isWorking,
       queue,
       queuedMessageIds,

@@ -1,3 +1,4 @@
+import { targetsSessionAgent } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import type { AgentSessionCommandsResult } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -16,13 +17,14 @@ export async function readPickedAgentCommands(
   host: StructuredAgentSessionHost,
   runtime: Pick<OrcaRuntimeService, 'resolveStructuredAgentAccountHome'>,
   sessionId: string,
-  { agent, permissionMode }: Pick<StructuredAgentSessionTargetSelection, 'agent' | 'permissionMode'>
+  target: Pick<StructuredAgentSessionTargetSelection, 'agent' | 'permissionMode' | 'codexProfileId'>
 ): Promise<AgentSessionCommandsResult> {
+  const { agent, permissionMode, codexProfileId } = target
   const record = host.deps.store.getRecord(sessionId)
   if (!record) {
     return {}
   }
-  if (record.provider === agent) {
+  if (targetsSessionAgent(target, record)) {
     const reply = await host.readCommands(sessionId, true)
     return host.sessionAgent(sessionId) === agent ? reply : {}
   }
@@ -30,7 +32,7 @@ export async function readPickedAgentCommands(
   if (
     !isAgentSessionProviderSwitchReleased() ||
     !catalog ||
-    !hostSupportsTargetAgent(host.deps, record, agent) ||
+    !hostSupportsTargetAgent(host.deps, record, target) ||
     // The send refuses this pick, so its agent's list would offer commands that never run.
     queuedPickApprovalRefusal(agent, record) !== undefined
   ) {
@@ -39,16 +41,24 @@ export async function readPickedAgentCommands(
   const { location, launchDirectory } = record
   let accountHome: Awaited<ReturnType<typeof runtime.resolveStructuredAgentAccountHome>>
   try {
-    accountHome = await runtime.resolveStructuredAgentAccountHome(agent, 'catalog', {
-      location,
-      launchDirectory,
-      permissionMode: queuedPickPermissionMode(
-        agent,
-        permissionMode,
-        record,
-        host.deps.configuredPermissionMode
-      )
-    })
+    if (codexProfileId) {
+      const profile = host.deps.resolveCodexSwitchProfile?.(codexProfileId)
+      if (!profile) {
+        return {}
+      }
+      accountHome = profile.accountHome
+    } else {
+      accountHome = await runtime.resolveStructuredAgentAccountHome(agent, 'catalog', {
+        location,
+        launchDirectory,
+        permissionMode: queuedPickPermissionMode(
+          agent,
+          permissionMode,
+          record,
+          host.deps.configuredPermissionMode
+        )
+      })
+    }
   } catch {
     // An account the pick can't use (signed out, removed) won't resolve on a retry either.
     return {}

@@ -138,7 +138,7 @@ function PickersBody(
   const { pendingId } = controller
   const page = presentation?.page ?? null
   const v = resolvePickerLists(controller.snapshot, harnessSwitch, pickerData, page)
-  const { permission, model, homeRows, activeDescriptor } = v
+  const { permission, model, homeRows, activeDescriptor, selectedLabel } = v
   const canOpen = !sendInFlight && pendingId === null && v.hasControls
   useEffect(() => {
     if (open && !v.hasControls) {
@@ -379,6 +379,7 @@ function PickersBody(
                     {v.hasAgentSwitch ? (
                       <MobileNativeChatAgentSummaryRow
                         agent={v.selectedAgent ?? v.activeAgent!}
+                        label={selectedLabel}
                         disabled={busy}
                         onPress={() => onNavigate(SESSION_OPTIONS_AGENT)}
                       />
@@ -402,7 +403,7 @@ function PickersBody(
                     ) : null}
                   </ListGroup>
                 ) : null}
-                <MobileNativeChatHarnessSwitchFooter harnessSwitch={harnessSwitch} />
+                <MobileNativeChatHarnessSwitchFooter {...{ harnessSwitch, selectedLabel }} />
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
               </>
             )}

@@ -111,10 +111,10 @@ export function AgentLaunchPickerMenu({
   const openSetup = activeSetup?.id ?? null
   const root = useRef<HTMLDivElement>(null)
   const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
-  const zeroReady = !query.trim() && isAgentMenuZeroReady(model)
+  const profileRows = mode !== 'select' ? codexProfileMenuRows(model, query) : []
+  const zeroReady = !profileRows.length && !query.trim() && isAgentMenuZeroReady(model)
   const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, [value?.agent, agent])
-  const codex = mode !== 'select' && entries.find((entry) => entry.agent === 'codex')
-  const profileRows = codex ? codexProfileMenuRows(model, query) : []
+  const codex = entries.find((entry) => entry.agent === 'codex')
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => entry.agent === activeSetup.agent)
@@ -156,25 +156,28 @@ export function AgentLaunchPickerMenu({
       ? undefined
       : setups.find((setup) => enabled(setup.entry))
   const showSearchDefault = searchFocused && query.trim().length > 0
-  const profiles =
-    codex &&
-    profileRows.map((row) => (
-      <AgentPickerMenuRow
-        key={row.codexProfile.id}
-        entry={codexProfileEntry(codex, row)}
-        searchDefault={
-          showSearchDefault && !firstEntry && !showBlankTerminal && row === profileRows[0]
-        }
-        draftScope={draftScope}
-        openSetup={openSetup}
-        onSetupOpenChange={setActiveSetup}
-        disabled={disabled}
-        setupDisabled={setupDisabled}
-        terminalBlocked={terminalBlocked}
-        runLaunch={runLaunch}
-        onSelectAgent={onSelectAgent}
-      />
-    ))
+  const profiles = profileRows.map((row) => (
+    <AgentPickerMenuRow
+      key={row.codexProfile.id}
+      entry={codexProfileEntry(
+        codex,
+        row,
+        model?.state === 'settled' ? model.detection.detectedIds : null
+      )}
+      draftId={row.codexProfile.id}
+      searchDefault={
+        showSearchDefault && !firstEntry && !showBlankTerminal && row === profileRows[0]
+      }
+      draftScope={draftScope}
+      openSetup={openSetup}
+      onSetupOpenChange={setActiveSetup}
+      disabled={disabled}
+      setupDisabled={setupDisabled}
+      terminalBlocked={terminalBlocked}
+      runLaunch={runLaunch}
+      onSelectAgent={onSelectAgent}
+    />
+  ))
   const shownChoices = (choices ?? []).filter(
     (choice) => !query.trim() || choiceMatches(choice, query)
   )

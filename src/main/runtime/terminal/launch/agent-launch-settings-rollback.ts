@@ -14,6 +14,10 @@ export function agentLaunchSettingsRollbackUpdates(
     (!Object.hasOwn(updates, 'newWorkspaceSetupOnly') ||
       Object.is(current.newWorkspaceSetupOnly, applied.newWorkspaceSetupOnly))
   const rollback: AgentLaunchSettingsSource = {
+    ...(Object.hasOwn(updates, 'codexProfilesEnabled') &&
+    Object.is(current.codexProfilesEnabled, applied.codexProfilesEnabled)
+      ? { codexProfilesEnabled: before.codexProfilesEnabled !== false }
+      : {}),
     ...(Object.hasOwn(updates, 'codexProfiles') &&
     Object.is(current.codexProfiles, applied.codexProfiles)
       ? { codexProfiles: before.codexProfiles ?? [] }

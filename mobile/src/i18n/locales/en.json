@@ -5114,6 +5114,7 @@
       "allowToolCallTitle": "Allow this tool call?"
     },
     "harnessSwitch": {
+      "thirdPartyCodex": "Third-party Codex",
       "pendingNextTurn": "Switches to {{agent}} for your next message",
       "queuedMessageSwitchesTo": "Queued message switches to {{agent}}",
       "currentAgent": "Current",

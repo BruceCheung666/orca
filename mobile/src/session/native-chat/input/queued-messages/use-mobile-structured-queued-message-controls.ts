@@ -79,6 +79,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   composerScopeKey?: string | null
   reorderCapable?: boolean
   chatAgent?: string
+  codexProfileId?: string | null
   nextWhileMonitoring?: string | null
   agentName?: string
   journalItems?: readonly AgentJournalRenderItem[]
@@ -121,6 +122,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
       agentWorking,
       chatAgent: args.chatAgent,
+      codexProfileId: args.codexProfileId,
       nextWhileMonitoring: args.nextWhileMonitoring,
       queuePaused,
       agentName: args.agentName,
@@ -134,6 +136,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     agentWorking,
     args.agentName,
     args.chatAgent,
+    args.codexProfileId,
     args.nextWhileMonitoring,
     failureItems,
     hostUpdate,

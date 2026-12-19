@@ -4,6 +4,7 @@ import {
   AgentJournalKnownSchemas,
   AgentJournalRenderItemSchema
 } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+import { AgentJournalHarnessSwitchSchema } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import { AgentJournalSubmissionSchema } from '../../../../shared/agent-session/journal/agent-session-journal-submission-schema'
 import { AgentSessionFailureFactSchema } from '../../../../shared/agent-session/failures/agent-session-failure-fact-schema'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -159,13 +160,7 @@ const block = lazyZodSchema(() =>
           sourceMissing: z.literal(true).optional()
         })
         .optional(),
-      harnessSwitch: z
-        .object({
-          fromAgent: z.string(),
-          toAgent: z.string(),
-          toModel: z.string().optional()
-        })
-        .optional(),
+      harnessSwitch: AgentJournalHarnessSwitchSchema.optional(),
       compaction: z
         .object({
           tokensBefore: z.number().optional(),
@@ -299,6 +294,7 @@ export const storedSubmission = lazyZodSchema(() =>
     targetSelection: z
       .object({
         agent: z.string(),
+        codexProfileId: z.string().nullable().optional(),
         options: z.record(z.string(), z.string()).optional(),
         permissionMode: z.string().optional()
       })

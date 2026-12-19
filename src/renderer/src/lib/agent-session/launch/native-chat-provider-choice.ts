@@ -1,3 +1,4 @@
+import { THIRD_PARTY_CODEX } from '../../../../../shared/agent-accounts/codex/codex-profiles'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { AgentDefaultSurface } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -74,7 +75,7 @@ export function saveNativeChatProviderChoice({
   fallbackSettings,
   updateSettings
 }: {
-  agent: TuiAgent
+  agent: TuiAgent | typeof THIRD_PARTY_CODEX
   on: boolean
   fallbackSettings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
@@ -103,7 +104,7 @@ export function buildAgentOpensAs({
   updateSettings,
   includeDisabled = false
 }: {
-  agent: TuiAgent
+  agent: TuiAgent | typeof THIRD_PARTY_CODEX
   cliDetected: boolean | null
   chatProgramHere: boolean
   settings: GlobalSettings
@@ -112,8 +113,13 @@ export function buildAgentOpensAs({
   includeDisabled?: boolean
 }): AgentOpensAs | undefined {
   const offered =
-    chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined).includes(agent) &&
-    (includeDisabled || isTuiAgentEnabled(agent, settings.disabledTuiAgents))
+    chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined).includes(
+      agent === THIRD_PARTY_CODEX ? 'codex' : agent
+    ) &&
+    (includeDisabled ||
+      (agent === THIRD_PARTY_CODEX
+        ? settings.codexProfilesEnabled !== false
+        : isTuiAgentEnabled(agent, settings.disabledTuiAgents)))
   if (!offered) {
     return undefined
   }

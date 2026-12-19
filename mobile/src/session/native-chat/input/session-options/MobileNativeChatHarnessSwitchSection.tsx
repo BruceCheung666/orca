@@ -1,3 +1,4 @@
+import { THIRD_PARTY_CODEX } from '../../../../../../src/shared/agent-accounts/codex/codex-profiles'
 import type { ReactElement } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import {
@@ -37,6 +38,7 @@ import {
 } from './MobileNativeChatSessionOptionRows'
 import {
   useMobileHarnessSwitchPicker,
+  mobileHarnessSwitchRow,
   type MobileHarnessSwitchAgentOption,
   type MobileHarnessSwitchPickerContext,
   type MobileHarnessSwitchPickerData
@@ -64,7 +66,7 @@ export function resolvePickerLists(
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
   const selectedAgent = harnessSwitch?.selectedAgent ?? activeAgent
   const hasAgentSwitch = activeAgent !== null
-  const switchingTarget = pendingSwitch !== null && pendingSwitch.agent !== activeAgent
+  const switchingTarget = pendingSwitch !== null
   const hasControls = snapshot.some((d) => d.settable) || hasAgentSwitch
   const liveModel = snapshot.find((d) => d.category === 'model')
   const permission = snapshot.find((d) => d.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
@@ -81,13 +83,25 @@ export function resolvePickerLists(
   const selectable = [...homeRows, ...(permission ? [permission] : [])]
   const activeDescriptor =
     hasControls && !agentView ? selectable.find((d) => d.id === page) : undefined
-  const agentList =
+  const activeProfile = harnessSwitch?.activeCodexProfileId
+  const agentList: readonly MobileHarnessSwitchAgentOption[] =
     pickerData?.agents && pickerData.agents.length > 0
       ? pickerData.agents
       : activeAgent
-        ? [{ agent: activeAgent, label: mobileTuiAgentLabel(activeAgent) }]
+        ? [
+            {
+              agent: activeAgent,
+              codexProfileId: activeProfile ?? undefined,
+              label: mobileTuiAgentLabel(activeProfile ? THIRD_PARTY_CODEX : activeAgent)
+            }
+          ]
         : []
+  const selectedProfile = pendingSwitch ? pendingSwitch.codexProfileId : activeProfile
+  const selectedLabel = agentList.find(
+    (a) => a.agent === selectedAgent && a.codexProfileId === (selectedProfile ?? undefined)
+  )?.label
   return {
+    selectedLabel,
     activeAgent,
     pendingSwitch,
     selectedAgent,
@@ -126,7 +140,9 @@ export function resolvePickerPillCopy(
     liveOptions
   } = v
   if (switchingTarget && pendingSwitch) {
-    const agent = mobileTuiAgentLabel(pendingSwitch.agent)
+    const agent =
+      v.selectedLabel ??
+      mobileTuiAgentLabel(pendingSwitch.codexProfileId ? THIRD_PARTY_CODEX : pendingSwitch.agent)
     const primary =
       targetModel?.kind.type === 'select' && targetModel.kind.currentValue
         ? nativeChatModelPillLabel(targetModel, say)
@@ -155,7 +171,7 @@ export function resolvePickerPillCopy(
     ? nativeChatModelPillLabel(liveModel, say)
     : permission || liveOptions.length > 0
       ? mobileSessionOptionSummaryValue((permission ?? liveOptions[0])!, t)
-      : mobileTuiAgentLabel(activeAgent!)
+      : (v.selectedLabel ?? mobileTuiAgentLabel(activeAgent!))
   const modelPermission = permissionDeferred ?? (permissionColor ? permissionReported : undefined)
   const modelValue = [
     primary,
@@ -251,6 +267,7 @@ function FooterAction(props: {
 
 export function MobileNativeChatAgentSummaryRow(props: {
   agent: string
+  label?: string
   disabled: boolean
   onPress: () => void
 }): React.JSX.Element {
@@ -259,7 +276,7 @@ export function MobileNativeChatAgentSummaryRow(props: {
     <SessionOptionSummaryRow
       key={SESSION_OPTIONS_AGENT}
       label={t('chat.sessionOptionPickers.agent', 'Agent')}
-      value={mobileTuiAgentLabel(props.agent)}
+      value={props.label ?? mobileTuiAgentLabel(props.agent)}
       valueIcon={<MobileAgentIcon agentId={props.agent} size={16} />}
       disabled={props.disabled}
       onPress={props.onPress}
@@ -268,8 +285,10 @@ export function MobileNativeChatAgentSummaryRow(props: {
 }
 
 export function MobileNativeChatHarnessSwitchFooter({
-  harnessSwitch
+  harnessSwitch,
+  selectedLabel
 }: {
+  selectedLabel?: string
   harnessSwitch: MobileStructuredHarnessSwitch | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
@@ -279,7 +298,7 @@ export function MobileNativeChatHarnessSwitchFooter({
         message={t(
           'chat.harnessSwitch.pendingNextTurn',
           'Switches to {{agent}} for your next message',
-          { agent: mobileTuiAgentLabel(harnessSwitch.pendingSwitch.agent) }
+          { agent: selectedLabel ?? mobileTuiAgentLabel(harnessSwitch.pendingSwitch.agent) }
         )}
         actionLabel={t('common.cancel', 'Cancel')}
         disabled={harnessSwitch.switching || harnessSwitch.unavailableReason === 'host-unreachable'}
@@ -309,9 +328,8 @@ export function MobileNativeChatAgentSubPage(props: {
   onPicked: () => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
-  const { activeAgent, selectedAgent, pendingSwitch, switching, unavailableReason } =
-    props.harnessSwitch
-  const switchingTarget = pendingSwitch !== null && pendingSwitch.agent !== activeAgent
+  const { pendingSwitch, switching, unavailableReason } = props.harnessSwitch
+  const switchingTarget = pendingSwitch !== null
   const host = props.hostName || t('chat.pairedServerAsk.thisServer', 'this server')
   const lockText =
     unavailableReason === 'host-outdated'
@@ -331,10 +349,13 @@ export function MobileNativeChatAgentSubPage(props: {
     <>
       <ListGroup separatorInset={LIST_LEADING_INSET}>
         {props.agents.map((entry) => {
-          const isCurrent = entry.agent === activeAgent
+          const { key, isCurrent, selected, pick } = mobileHarnessSwitchRow(
+            entry,
+            props.harnessSwitch
+          )
           return (
             <ListRow
-              key={entry.agent}
+              key={key}
               title={entry.label}
               leading={<MobileAgentIcon agentId={entry.agent} size={18} />}
               value={
@@ -342,7 +363,7 @@ export function MobileNativeChatAgentSubPage(props: {
                   ? t('chat.harnessSwitch.currentAgent', 'Current')
                   : undefined
               }
-              selected={entry.agent === selectedAgent}
+              selected={selected}
               disabled={
                 props.busy ||
                 switching ||
@@ -350,11 +371,7 @@ export function MobileNativeChatAgentSubPage(props: {
                 (unavailableReason != null && !isCurrent)
               }
               onPress={() => {
-                if (entry.agent !== selectedAgent) {
-                  void (isCurrent
-                    ? props.harnessSwitch.cancelSwitch()
-                    : props.harnessSwitch.switchTo(entry.agent))
-                }
+                void pick()
                 props.onPicked()
               }}
             />

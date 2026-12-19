@@ -109,15 +109,7 @@ export function structuredAgentSessionStatusBlock(
           }
         }
       : {}),
-    ...(body.harnessSwitch
-      ? {
-          harnessSwitch: {
-            fromAgent: body.harnessSwitch.fromAgent,
-            toAgent: body.harnessSwitch.toAgent,
-            ...(body.harnessSwitch.toModel ? { toModel: body.harnessSwitch.toModel } : {})
-          }
-        }
-      : {}),
+    ...(body.harnessSwitch ? { harnessSwitch: { ...body.harnessSwitch } } : {}),
     ...(body.compaction && presentation === 'compaction'
       ? {
           compaction: {

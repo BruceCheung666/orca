@@ -64,7 +64,7 @@ export function useMobileStructuredAgentSession(
   const queueFollowUps = useQueueFollowUps(client, online, sessionId, paired, enabled, args.botChat)
   const sessionKey = structuredChatTranscriptIdentity(sourceIdentity, sessionId)
   const statusFeedEnabled = online && hostSupport?.statusFeed === true
-  const { effectiveAgent, stagedTargetSelection, hostStopping } =
+  const { effectiveAgent, activeCodexProfileId, stagedTargetSelection, hostStopping } =
     useMobileStructuredSessionHostContext({
       ...args,
       enabled: statusFeedEnabled,
@@ -83,10 +83,11 @@ export function useMobileStructuredAgentSession(
   const options = useMobileStructuredAgentOptions({
     ...common,
     agent: effectiveAgent,
+    codexProfileId: activeCodexProfileId,
     modelCatalogCache: useHostModelCatalogCache({
       hostId: args.hostId,
       client,
-      agent: effectiveAgent,
+      agent: activeCodexProfileId ? null : effectiveAgent,
       enabled
     }),
     fence: state.fence,
@@ -133,6 +134,7 @@ export function useMobileStructuredAgentSession(
     ...args,
     sessionKey,
     activeAgent: effectiveAgent,
+    activeCodexProfileId,
     stagedTargetSelection,
     mutate
   })
@@ -169,6 +171,7 @@ export function useMobileStructuredAgentSession(
     ...common,
     ...sends,
     agent: effectiveAgent,
+    activeCodexProfileId: hostSupport?.codexProfileSwitch ? activeCodexProfileId : undefined,
     queueCapable,
     queueFollowUps: queueFollowUps || options.steering === 'queue',
     commandsWait: queueCapable && hostSupport?.queuedCommands === true,
@@ -213,6 +216,7 @@ export function useMobileStructuredAgentSession(
     appendComposerText: args.appendComposerText,
     sessionKey,
     chatAgent: effectiveAgent ?? undefined,
+    codexProfileId: activeCodexProfileId,
     agentName,
     journalItems: state.items,
     transcriptShown: messages.length > 0,

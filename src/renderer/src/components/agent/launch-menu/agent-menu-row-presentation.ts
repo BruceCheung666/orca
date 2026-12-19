@@ -88,7 +88,7 @@ export function rowTitle(row: NewTabAgentMenuRow, label: string, t: Translate = 
 
 export function rowLabel(row: NewTabAgentMenuRow, t: Translate = translate): string {
   if (row.codexProfile) {
-    return `Codex · ${row.codexProfile.name}`
+    return `${t('settings.agents.codexProfiles.title', 'Third-party Codex')} · ${row.codexProfile.name}`
   }
   const label = getAgentCatalog().find((entry) => entry.id === row.agent)?.label ?? row.agent
   return row.kind === 'cli'

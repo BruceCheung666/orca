@@ -1,3 +1,4 @@
+import { selectedAgentKey } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from './database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
@@ -138,7 +139,7 @@ export function nextJournalDomainQueueCard(
       }
       const picks = selection.picks
       const pick =
-        picks && card.targetSelection && card.targetSelection.agent !== picks.owner
+        picks && card.targetSelection && selectedAgentKey(card.targetSelection) !== picks.owner
           ? picks
           : undefined
       // A failed turn holds only its own agent's work, and a held card keeps every pick behind it.

@@ -1,7 +1,8 @@
+import { agentTarget } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { selectAgentSessionCurrentRequests } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import { isStructuredAgentId } from '../../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import {
-  structuredAgentSessionSendSwitchesAgent,
+  selectionSwitchesAgent,
   structuredAgentSessionSendWire
 } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-delivery'
 import type {
@@ -36,6 +37,7 @@ export function mobileStructuredSendQueues(
 
 export function resolveMobileStructuredSendControl(args: {
   agent: string | null
+  activeCodexProfileId?: string | null
   switchCapable: boolean
   preserveHostStagedTarget?: boolean
   queueCapable: boolean
@@ -52,19 +54,17 @@ export function resolveMobileStructuredSendControl(args: {
 }) {
   const { agent, queueCapable, queueFollowUps, state } = args
   const validAgent = agent && isStructuredAgentId(agent) ? agent : undefined
-  const fallback = args.preserveHostStagedTarget || !validAgent ? undefined : { agent: validAgent }
+  const active = validAgent ? agentTarget(validAgent, args.activeCodexProfileId) : undefined
+  const fallback = args.preserveHostStagedTarget ? undefined : active
   const targetSelection = args.switchCapable
     ? (args.explicitTarget ??
       (args.pinActiveAgent && validAgent
-        ? { agent: validAgent }
+        ? active
         : args.isOrdinaryComposerSend
           ? (args.stagedTarget ?? fallback)
           : undefined))
     : undefined
-  const switches = structuredAgentSessionSendSwitchesAgent(
-    targetSelection?.agent,
-    agent ?? undefined
-  )
+  const switches = selectionSwitchesAgent(targetSelection, agent, args.activeCodexProfileId)
   const requested = mobileStructuredSendQueues(queueCapable, queueFollowUps, state, args)
     ? ('queue-if-active' as const)
     : undefined
@@ -73,7 +73,8 @@ export function resolveMobileStructuredSendControl(args: {
       requested,
       queueSupported: queueCapable,
       targetSelection,
-      currentAgent: agent ?? ''
+      currentAgent: agent ?? '',
+      currentCodexProfileId: args.activeCodexProfileId
     }),
     ...(switches ? {} : args.captureSelection()),
     ...(args.switchCapable && !switches && validAgent && { optionsAgent: validAgent })

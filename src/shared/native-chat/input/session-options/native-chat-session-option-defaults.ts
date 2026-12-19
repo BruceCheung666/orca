@@ -1,3 +1,5 @@
+import type { AgentSessionRecord } from '../../../agent-session/lifecycle/agent-session-record'
+import { sessionCodexProfileId } from '../../../agent-session/lifecycle/provider-switch/agent-session-target'
 import { resolveAgentChoiceLayers } from '../../../agent-launch/choices/agent-choice-layers'
 import { isTuiAgent } from '../../../agent-launch/catalog/tui-agent-config'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
@@ -164,6 +166,13 @@ export function applyNativeChatSessionOptionPicks(args: {
     persisted = updateNativeChatSessionOptionDefaults({ persisted, agent: args.agent, ...pick })
   }
   return persisted
+}
+
+// Persist only a confirmed default-account chat, including for clients unaware of named profiles.
+export function remembersInteractiveCodexPicks(
+  record: Pick<AgentSessionRecord, 'provider' | 'accountHome'> | null | undefined
+): boolean {
+  return record?.provider === 'codex' && !sessionCodexProfileId(record)
 }
 
 /** Applies user picks; null means the saved selection stays unchanged. */

@@ -1,3 +1,4 @@
+import { THIRD_PARTY_CODEX } from '../../../../src/shared/agent-accounts/codex/codex-profiles'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -201,14 +202,16 @@ export function useMobileNewTabAgentOptions(args: {
     const ids = availableChatAgents
       ? [...detected.detectedAgents, ...availableChatAgents]
       : detected.detectedAgents
-    const agents = newTabAgentOptionsFrom(settings.data?.settings, ids).map((option) =>
-      cli.has(option.agent) ? option : { ...option, chatOnly: true, nativeChatDefault: true }
-    )
-    return args.includeCodexProfiles &&
+    const agents = newTabAgentOptionsFrom(settings.data?.settings, ids)
+    const choices =
+      args.includeCodexProfiles &&
       !detected.repo?.connectionId &&
       args.hostCapabilities?.includes(CODEX_PROFILES_RUNTIME_CAPABILITY)
-      ? withCodexProfileChoices(agents, settings.data?.settings)
-      : agents
+        ? withCodexProfileChoices(agents, settings.data?.settings, ids.includes('codex'))
+        : agents
+    return choices.map((option) =>
+      cli.has(option.agent) ? option : { ...option, chatOnly: true, nativeChatDefault: true }
+    )
   }, [
     args.includeCodexProfiles,
     args.hostCapabilities,
@@ -240,7 +243,9 @@ export function useMobileNewTabAgentOptions(args: {
     () =>
       structuredHost
         ? resolveNewTabAgentSurfaces({
-            agents: listed.filter((option) => !option.chatOnly).map((option) => option.agent),
+            agents: listed
+              .filter((option) => !option.chatOnly)
+              .map((option) => (option.codexProfileId ? THIRD_PARTY_CODEX : option.agent)),
             chatAgents: registered && new Set(registered.map((row) => row.agent)),
             picked: picked.value,
             hostDefaults
@@ -257,7 +262,9 @@ export function useMobileNewTabAgentOptions(args: {
               : {
                   ...option,
                   cliOnly: !surfaces.canChat(option.agent),
-                  nativeChatDefault: surfaces.nativeChatDefaultFor(option.agent),
+                  nativeChatDefault: surfaces.nativeChatDefaultFor(
+                    option.codexProfileId ? THIRD_PARTY_CODEX : option.agent
+                  ),
                   terminalView: picked.value === 'terminal'
                 }
           )

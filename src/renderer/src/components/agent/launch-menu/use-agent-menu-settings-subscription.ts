@@ -9,6 +9,7 @@ export function useAgentMenuSettingsSubscription(launchChoicesAreDesktop: boolea
       state.settings?.disabledTuiAgents,
       state.settings?.agentDefaultSurface,
       state.settings?.codexProfiles,
+      state.settings?.codexProfilesEnabled,
       state.settings?.nativeChatProviders,
       state.settings?.agentDefaultArgs,
       state.settings?.agentPermissionDefault,

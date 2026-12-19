@@ -15,7 +15,10 @@ import { defineHostQuery, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 
-type PickedAgentParam = Pick<StructuredAgentSessionTargetSelection, 'agent' | 'permissionMode'>
+type PickedAgentParam = Pick<
+  StructuredAgentSessionTargetSelection,
+  'agent' | 'permissionMode' | 'codexProfileId'
+>
 
 type Reported = {
   client: RpcClient
@@ -58,6 +61,7 @@ const pickedAgentRpcParam = (p?: PickedAgentParam) =>
   p
     ? {
         agent: p.agent,
+        ...(p.codexProfileId !== undefined && { codexProfileId: p.codexProfileId }),
         ...(isAgentChatPermissionChoice(p.permissionMode) && { permissionMode: p.permissionMode })
       }
     : undefined
@@ -97,7 +101,7 @@ export function useMobileStructuredSessionCommands(args: {
   const { client, hostId, sessionId, enabled, commandsOnRequest = false, pickedAgent } = args
   const rpcPickedAgent = useMemo(() => pickedAgentRpcParam(pickedAgent), [pickedAgent])
   const pickedAgentKey = rpcPickedAgent
-    ? `${rpcPickedAgent.agent}\0${rpcPickedAgent.permissionMode ?? ''}`
+    ? `${rpcPickedAgent.agent}\0${rpcPickedAgent.codexProfileId ?? ''}\0${rpcPickedAgent.permissionMode ?? ''}`
     : ''
   const menu = useRef<ReturnType<typeof createSettledAgentSessionCommandMenu> | null>(null)
   const menuOpen = useRef(false)

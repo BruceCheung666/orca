@@ -1561,6 +1561,7 @@
       "allowToolCallTitle": "このツール呼び出しを許可しますか？"
     },
     "harnessSwitch": {
+      "thirdPartyCodex": "サードパーティの Codex",
       "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
       "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
       "currentAgent": "現在",

@@ -1561,6 +1561,7 @@
       "allowToolCallTitle": "이 도구 호출을 허용할까요?"
     },
     "harnessSwitch": {
+      "thirdPartyCodex": "서드 파티 Codex",
       "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
       "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
       "currentAgent": "현재",

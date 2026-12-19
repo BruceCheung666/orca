@@ -1611,6 +1611,7 @@
       "allowToolCallTitle": "Permitir esta chamada de ferramenta?"
     },
     "harnessSwitch": {
+      "thirdPartyCodex": "Codex de terceiros",
       "pendingNextTurn": "Muda para {{agent}} na sua próxima mensagem",
       "queuedMessageSwitchesTo": "A mensagem na fila muda para {{agent}}",
       "currentAgent": "Atual",

@@ -71,7 +71,8 @@ export const structuredLaunchSelectionController = (state: StructuredLaunchState
     controller = structuredSessionSelectionController(
       state.intent.target,
       state.intent.sessionId,
-      state.intent.agent
+      state.intent.agent,
+      state.intent.params.codexProfileId
     )
     launchControllers.set(state, controller)
   }

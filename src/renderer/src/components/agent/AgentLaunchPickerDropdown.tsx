@@ -1,3 +1,4 @@
+import { agentPickerEntryKey } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -51,6 +52,7 @@ export type AgentLaunchPickerDropdownProps = {
   entries: AgentPickerEntry[]
   /** The agent the form holds now. */
   agent: Agent | null
+  selectedKey?: string
   /** The agent already running, which the picker opens on and keeps listed though no row is ready. */
   keptAgent?: Agent
   value?: AgentPickerDraft
@@ -67,7 +69,7 @@ export type AgentLaunchPickerDropdownProps = {
   defaultAgent?: Agent | 'blank' | null
   onSetDefault?: (agent: Agent) => void
   /** The agent whose pane is showing, so its catalog loads. */
-  onPaneChange: (agent: Agent) => void
+  onPaneChange: (agent: Agent, entry: AgentPickerEntry) => void
   onSearchQueryChange?: (query: string) => void
   suppressEmptySearch?: boolean
   modelListHeader?: ReactNode
@@ -99,8 +101,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const underChoices = props.choices?.filter((choice) => !choice.leading)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
-  const [paneAgent, setPaneAgent] = useState<Agent | null>(() =>
-    agentPickerOpeningAgent(entries, agent, props.keptAgent)
+  const [paneKey, setPaneKey] = useState<string | null>(
+    () => props.selectedKey ?? agentPickerOpeningAgent(entries, agent, props.keptAgent)
   )
   // Carries a cross-agent search pick into the newly mounted pane so async form writes can't show a stale model.
   const [searchPick, setSearchPick] = useState<AgentPickerDraft>()
@@ -117,7 +119,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   // Why: the keyed pane remounts its search, so a switch made from search focuses the new one.
   const [focusSearch, setFocusSearch] = useState(false)
   const pane: AgentPickerEntry | undefined =
-    entries.find((entry) => entry.agent === paneAgent) ??
+    entries.find((entry) => agentPickerEntryKey(entry) === paneKey) ??
     entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
     entries.find((entry) => entry.surfaces.length > 0) ??
     entries[0]
@@ -164,26 +166,27 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       </DropdownMenuItem>
     )
   }
-  const showPane = (next: Agent, fromSearch: boolean, picked?: AgentPickerDraft) => {
+  const showPane = (next: AgentPickerEntry, fromSearch: boolean, picked?: AgentPickerDraft) => {
     setFocusSearch(fromSearch)
     setSearchPick(picked)
-    setPaneAgent(next)
+    setPaneKey(agentPickerEntryKey(next))
     setSwitched(true)
-    if (next !== pane.agent) {
+    if (agentPickerEntryKey(next) !== agentPickerEntryKey(pane)) {
       setSearching(false)
       props.onSearchQueryChange?.('')
     }
-    onPaneChange(next)
+    onPaneChange(next.agent, next)
   }
   const listedEntries = listAgentPickerEntries(entries, '', [pane.agent, props.keptAgent, agent])
   const railEntries = searching
     ? entries.filter(
-        (entry) => listedEntries.includes(entry) || matchingAgents.includes(entry.agent)
+        (entry) =>
+          listedEntries.includes(entry) || matchingAgents.includes(agentPickerEntryKey(entry))
       )
     : listedEntries
   const rail: AgentPickerAgentRailProps = {
     entries: props.loadingAgents ? [] : railEntries,
-    pane: terminalPane ? null : pane.agent,
+    pane: terminalPane ? null : agentPickerEntryKey(pane),
     blankTerminal,
     defaultAgent: props.defaultAgent,
     onSetDefault: props.onSetDefault,
@@ -191,15 +194,14 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     agentDisabledReason: props.agentDisabledReason,
     loadingAgents: props.loadingAgents,
     onSelect: (next) => {
-      const nextEntry = entries.find((entry) => entry.agent === next)
-      if (nextEntry && props.agentDisabledReason?.(nextEntry)) {
+      if (props.agentDisabledReason?.(next)) {
         return
       }
       setTerminalPane(false)
       // A rail click keeps focus where it was (the tab's mousedown is prevented).
       showPane(next, Boolean(railPane.searchSlot?.contains(document.activeElement)))
-      if (props.selectAgentOnTab && !props.browseOnTab && next !== agent) {
-        props.onPick(next)
+      if (props.selectAgentOnTab && !props.browseOnTab && next.agent !== agent) {
+        props.onPick(next.agent)
       }
     },
     onLeaveUp: leadingChoices?.length
@@ -265,14 +267,14 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       ) : (
         // Why keyed: each agent's pane owns its own kept setup and search.
         <AgentLaunchPickerPane
-          key={pane.agent}
+          key={agentPickerEntryKey(pane)}
           {...props}
           choices={underChoices}
           leadingChoices={leadingChoices}
           initialQuery={switched ? '' : props.initialQuery}
           entry={pane}
           focusSearch={focusSearch}
-          searchPick={searchPick?.agent === pane.agent ? searchPick : undefined}
+          searchPick={paneKey === agentPickerEntryKey(pane) ? searchPick : undefined}
           onShowAgent={(next, picked) => showPane(next, true, picked)}
           onSearchQueryChange={(query) => {
             setSearching(query.trim().length > 0)

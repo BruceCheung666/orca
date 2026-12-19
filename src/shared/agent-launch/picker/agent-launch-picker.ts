@@ -1,3 +1,4 @@
+import { agentTargetKey } from '../../agent-session/lifecycle/provider-switch/agent-session-target'
 import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import type { TextActionPickerCatalog } from './agent-launch-picker-text-action'
 import { agentPickerLaunchChoices } from './agent-launch-picker-effective-choices'
@@ -46,7 +47,23 @@ export type AgentPickerKeptDefaultPermission =
       label: string
       badgeLabel: string
     }
+const AGENT_SEARCH_ALIASES: Partial<Record<TuiAgent, readonly string[]>> = {
+  antigravity: ['agy']
+}
+
+export function agentPickerEntryAliases(
+  entry: Pick<AgentPickerEntry, 'agent' | 'aliases'>
+): readonly string[] {
+  const builtIn = AGENT_SEARCH_ALIASES[entry.agent] ?? []
+  return entry.aliases?.length ? [...builtIn, ...entry.aliases] : builtIn
+}
+
+export function agentPickerEntryKey(entry: AgentPickerEntry): string {
+  return agentTargetKey(entry.agent, entry.codexProfileId)
+}
+
 export type AgentPickerEntry = {
+  codexProfileId?: string
   textGeneration?: TextActionPickerCatalog
   agent: TuiAgent
   label: string

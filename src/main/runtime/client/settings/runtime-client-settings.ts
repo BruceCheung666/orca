@@ -73,7 +73,7 @@ export class RuntimeClientSettingsController {
     return {
       ...projectHostOwnedSettings(settings, ['artifactSharingEnabled', 'agentSkillSharingEnabled']),
       defaultTuiAgent: settings.defaultTuiAgent ?? null,
-      ...(settings.codexProfiles?.length
+      ...(settings.codexProfilesEnabled !== false && settings.codexProfiles?.length
         ? {
             codexProfileChoices: settings.codexProfiles.map(({ id, name, model, models }) => ({
               id,

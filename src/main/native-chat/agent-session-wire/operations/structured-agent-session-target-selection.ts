@@ -1,3 +1,8 @@
+import {
+  selectedAgentKey,
+  sessionCodexProfileId,
+  targetsSessionAgent
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult,
@@ -53,12 +58,16 @@ export function resolveAdmittedTargetSelection(
 }
 
 export function refuseUnsupportedTargetPick(
-  deps: Pick<StructuredAgentSessionMutationContext['deps'], 'agents' | 'adapter'>,
+  deps: Pick<
+    StructuredAgentSessionMutationContext['deps'],
+    'agents' | 'adapter' | 'resolveCodexSwitchProfile'
+  >,
   record: NonNullable<
     ReturnType<StructuredAgentSessionMutationContext['deps']['store']['getRecord']>
   >,
-  targetAgentId: StructuredAgentSessionTargetSelection['agent']
+  target: StructuredAgentSessionTargetSelection
 ) {
+  const targetAgentId = target.agent
   const approvalRefusal = queuedPickApprovalRefusal(targetAgentId, record)
   if (approvalRefusal) {
     return refuse(
@@ -67,7 +76,7 @@ export function refuseUnsupportedTargetPick(
       approvalRefusal
     )
   }
-  if (!hostSupportsTargetAgent(deps, record, targetAgentId)) {
+  if (!hostSupportsTargetAgent(deps, record, target)) {
     const agent = isTuiAgent(record.provider) ? record.provider : undefined
     const targetAgent = isTuiAgent(targetAgentId) ? targetAgentId : undefined
     const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
@@ -94,15 +103,18 @@ export async function clearMatchingStagedTargetOnSwitchFailure(
   ctx: Pick<StructuredAgentSessionMutationContext, 'deps' | 'publishWorkChanged' | 'now'>,
   sessionId: string,
   record: { stagedTargetSelection?: StructuredAgentSessionTargetSelection },
-  toAgent: string
+  target: StructuredAgentSessionTargetSelection
 ): Promise<void> {
-  if (record.stagedTargetSelection?.agent !== toAgent) {
+  if (
+    !record.stagedTargetSelection ||
+    selectedAgentKey(record.stagedTargetSelection) !== selectedAgentKey(target)
+  ) {
     return
   }
   await ctx.deps.store.updateRecord(sessionId, {
     kind: 'staged-target-selection',
     targetSelection: null,
-    onlyIfAgent: toAgent,
+    onlyIfTarget: record.stagedTargetSelection,
     now: ctx.now()
   })
   ctx.publishWorkChanged(sessionId)
@@ -151,7 +163,13 @@ export async function setStructuredAgentSessionTargetSelection(
           }
         }
         const target = params.targetSelection
-        if (target === null || target.agent === record.provider) {
+        if (
+          target === null ||
+          targetsSessionAgent(target, record) ||
+          (target.agent === 'codex' &&
+            target.codexProfileId === undefined &&
+            sessionCodexProfileId(record))
+        ) {
           if (!record.stagedTargetSelection) {
             return { ok: true as const, value: { stagedTargetSelection: null } }
           }
@@ -163,7 +181,7 @@ export async function setStructuredAgentSessionTargetSelection(
           ctx.publish()
           return { ok: true as const, value: { stagedTargetSelection: null } }
         }
-        const pickRefusal = refuseUnsupportedTargetPick(context.deps, record, target.agent)
+        const pickRefusal = refuseUnsupportedTargetPick(context.deps, record, target)
         if (pickRefusal) {
           return { ok: false as const, refusal: pickRefusal }
         }
@@ -174,6 +192,7 @@ export async function setStructuredAgentSessionTargetSelection(
         )
         const staged: StructuredAgentSessionTargetSelection = {
           agent: target.agent,
+          ...(target.codexProfileId !== undefined ? { codexProfileId: target.codexProfileId } : {}),
           ...(filteredOptions ? { options: filteredOptions } : {}),
           ...(target.permissionMode ? { permissionMode: target.permissionMode } : {})
         }

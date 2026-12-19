@@ -1,3 +1,7 @@
+import {
+  agentTargetKey,
+  selectedAgentKey
+} from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { useCallback, useMemo } from 'react'
 import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import { useMobileNativeChatDraftInputs } from '../composer/drafts/mobile-native-chat-draft-inputs'
@@ -12,7 +16,10 @@ import type { ConnectionState } from '../../../transport/connection/connection-s
 import { useMobileNativeChatSession } from './use-mobile-native-chat-session'
 import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
 import { useMobileStructuredAgentSession } from '../agent-session/use-mobile-structured-agent-session'
-import { useMobileStructuredSessionStagedTargetSelection } from '../agent-session/use-mobile-structured-session-host-execution'
+import {
+  useMobileStructuredSessionStagedTargetSelection,
+  useMobileStructuredSessionCodexProfile
+} from '../agent-session/use-mobile-structured-session-host-execution'
 import { useMobileStructuredSessionCommands } from '../composer/commands/use-mobile-structured-session-commands'
 import type { MobileNativeChatResolution } from './mobile-native-chat-eligibility'
 import type { MobileNativeChatSendErrorReporter } from '../composer/delivery/use-mobile-native-chat-send-error'
@@ -78,24 +85,35 @@ export function useMobileNativeChatSessionLane({
   )
   const agent = resolution?.agent ?? null
   const sessionId = resolution?.sessionId ?? null
-  const statusStagedTarget = useMobileStructuredSessionStagedTargetSelection({
+  const feedArgs = {
     client,
     sessionId: structured ? sessionId : null,
     enabled: enabled && structured && connState === 'connected' && hostSupport?.statusFeed === true
-  })
+  }
+  const statusStagedTarget = useMobileStructuredSessionStagedTargetSelection(feedArgs)
+  const profile = useMobileStructuredSessionCodexProfile(feedArgs)
+  const activeKey = agent && agentTargetKey(agent, profile)
   const draftTarget = useMobileNativeChatDraftInputs(composerScopeKey ?? null, 'targetSelection')
   const staged =
     statusStagedTarget !== undefined
       ? statusStagedTarget
-      : draftTarget?.pickedFromAgent === agent
+      : draftTarget?.pickedFromAgent === activeKey
         ? draftTarget
         : null
   const pickedAgent = useMemo(
     () =>
-      structured && hostSupport?.pickedAgentCommands && staged && agent && staged.agent !== agent
-        ? { agent: staged.agent, permissionMode: staged.permissionMode }
+      structured &&
+      hostSupport?.pickedAgentCommands &&
+      staged &&
+      activeKey &&
+      selectedAgentKey(staged) !== activeKey
+        ? {
+            agent: staged.agent,
+            permissionMode: staged.permissionMode,
+            codexProfileId: staged.codexProfileId
+          }
         : undefined,
-    [agent, hostSupport?.pickedAgentCommands, staged, structured]
+    [activeKey, hostSupport?.pickedAgentCommands, staged, structured]
   )
   // One read serves both send-side ownership and the composer's `/` menu.
   const sessionCommands = useMobileStructuredSessionCommands({

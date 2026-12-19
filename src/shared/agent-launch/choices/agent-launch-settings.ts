@@ -53,6 +53,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'disabledTuiAgents'
     | 'agentCmdOverrides'
     | 'codexProfiles'
+    | 'codexProfilesEnabled'
     | 'agentLaunchChoices'
     | 'agentDefaultArgs'
     | 'agentDefaultEnv'
@@ -65,6 +66,7 @@ export type AgentLaunchSettingsSource = Partial<
 
 export type AgentLaunchSettings = {
   codexProfiles?: GlobalSettings['codexProfiles']
+  codexProfilesEnabled?: boolean
   defaultTuiAgent: GlobalSettings['defaultTuiAgent']
   newWorkspaceSetupOnly?: boolean
   disabledTuiAgents: TuiAgent[]
@@ -86,6 +88,7 @@ export type AgentLaunchSettings = {
 
 export type AgentLaunchSettingsMutation =
   | CodexProfileMutation
+  | { type: 'codex-profiles-availability'; enabled: boolean }
   | { type: 'default'; agent: GlobalSettings['defaultTuiAgent']; setupOnly?: boolean }
   | { type: 'availability'; agent: TuiAgent; enabled: boolean }
   | {
@@ -136,6 +139,7 @@ export function projectAgentLaunchSettings(
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents),
     agentCmdOverrides: { ...settings.agentCmdOverrides },
     codexProfiles: settings.codexProfiles ?? [],
+    codexProfilesEnabled: settings.codexProfilesEnabled !== false,
     agentDefaultArgs: normalizeTuiAgentArgsRecord(composed.agentDefaultArgs),
     environmentNames: Object.fromEntries(
       Object.entries(composed.agentDefaultEnv).map(([agent, env]) => [
@@ -193,6 +197,8 @@ export function agentLaunchSettingsMutationUpdates(
     })
   )
   switch (mutation.type) {
+    case 'codex-profiles-availability':
+      return { codexProfilesEnabled: mutation.enabled }
     case 'save-codex-profile':
     case 'remove-codex-profile':
       return { codexProfiles: updateCodexProfiles(settings.codexProfiles ?? [], mutation) }

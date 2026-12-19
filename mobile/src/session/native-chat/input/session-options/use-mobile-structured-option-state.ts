@@ -85,7 +85,8 @@ export function useMobileStructuredOptionState(args: {
         maxEntries: MAX_RETAINED_CHAT_READERS
       })
   )
-  const chatKey = JSON.stringify([agent, sessionId])
+  const codexProfileId = summary?.codexProfileId
+  const chatKey = JSON.stringify([agent, sessionId, codexProfileId])
   const reader = useMemo(
     () =>
       recomputeOn([agent, optionCatalog], () => {
@@ -137,11 +138,20 @@ export function useMobileStructuredOptionState(args: {
   }, [client, rawReread, sessionId])
   const { controller, clientGeneration } = useMobileStructuredSelectionController({
     agent,
+    codexProfileId,
     client,
     sessionId,
     onRevalidate: reread
   })
-  const contextKey = JSON.stringify([agent, sessionId, newLaunch, worktree, fence, connected])
+  const contextKey = JSON.stringify([
+    agent,
+    sessionId,
+    codexProfileId,
+    newLaunch,
+    worktree,
+    fence,
+    connected
+  ])
   const contextRef = useRef({ key: contextKey, client })
   useEffect(() => {
     contextRef.current = { key: contextKey, client }

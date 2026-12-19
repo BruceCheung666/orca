@@ -31,6 +31,7 @@ import {
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+  AGENT_SESSION_CODEX_PROFILE_SWITCH_CAPABILITY,
   AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
   AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -122,6 +123,7 @@ export type StructuredAgentSessionHostSupport = {
   /** agentSession.subscribe installs the structured host itself; skip legacy hold/release RTT. */
   subscribeInstallsHost?: boolean
   switchProvider?: boolean
+  codexProfileSwitch?: boolean
   stagedTargetSelection?: boolean
   pickedAgentCommands?: boolean
 }
@@ -225,6 +227,8 @@ export function structuredAgentSessionHostSupport(
       AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
     ),
     switchProvider,
+    codexProfileSwitch:
+      switchProvider && capabilities.includes(AGENT_SESSION_CODEX_PROFILE_SWITCH_CAPABILITY),
     stagedTargetSelection:
       switchProvider && capabilities.includes(AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY),
     pickedAgentCommands:

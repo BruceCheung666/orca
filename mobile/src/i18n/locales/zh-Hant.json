@@ -1561,6 +1561,7 @@
       "allowToolCallTitle": "要允許此工具呼叫嗎？"
     },
     "harnessSwitch": {
+      "thirdPartyCodex": "第三方 Codex",
       "pendingNextTurn": "下一則訊息將使用 {{agent}}",
       "queuedMessageSwitchesTo": "佇列中的訊息會切換至 {{agent}}",
       "currentAgent": "目前",

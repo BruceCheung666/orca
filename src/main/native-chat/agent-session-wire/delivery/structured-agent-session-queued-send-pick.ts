@@ -1,3 +1,4 @@
+import { targetsSessionAgent } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -35,7 +36,7 @@ export function queuedCardPicksOtherAgent(
   picksApply: boolean
 ): boolean {
   return Boolean(
-    picksApply && row.targetSelection && record && row.targetSelection.agent !== record.provider
+    picksApply && row.targetSelection && record && !targetsSessionAgent(row.targetSelection, record)
   )
 }
 

@@ -11,13 +11,12 @@ import {
 import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
   agentPickerDraft,
+  agentPickerEntryKey,
   type AgentPickerDraft,
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentLaunchPickerDropdownProps } from './AgentLaunchPickerDropdown'
-
-type Agent = AgentPickerEntry['agent']
 
 export function AgentLaunchPickerPane(
   props: AgentLaunchPickerDropdownProps & {
@@ -26,7 +25,7 @@ export function AgentLaunchPickerPane(
     searchPick?: AgentPickerDraft
     focusSearch?: boolean
     /** Shows another agent's pane, for a search pick that keeps the dropdown open. */
-    onShowAgent: (agent: Agent, picked?: AgentPickerDraft) => void
+    onShowAgent: (entry: AgentPickerEntry, picked?: AgentPickerDraft) => void
     onSearchQueryChange: (query: string) => void
     onSearchMatches: (agents: readonly string[]) => void
     frame: (search: ReactNode) => ReactNode
@@ -36,9 +35,12 @@ export function AgentLaunchPickerPane(
 ) {
   const { entry, entries, agent, value, draftForEntry, onPick, onClose, onShowAgent } = props
   const t = useTranslate()
-  const selected = value?.agent === entry.agent ? value : undefined
+  const selectedKey = props.selectedKey ?? agent
+  const selectedDraft = (candidate: AgentPickerEntry) =>
+    (props.selectedKey ?? value?.agent) === agentPickerEntryKey(candidate) ? value : undefined
+  const selected = selectedDraft(entry)
   const source = draftForEntry?.(entry)
-  const current = agent === entry.agent
+  const current = selectedKey === agentPickerEntryKey(entry)
   const browsing = Boolean(props.browseOnTab) && !current
   const setup = useAgentPickerSetup({
     entry,
@@ -47,6 +49,7 @@ export function AgentLaunchPickerPane(
     seed: props.searchPick ?? selected ?? source,
     surface: selected?.surface ?? source?.surface ?? props.searchPick?.surface,
     draftScope: props.draftScope,
+    draftId: entry.codexProfileId,
     mode: 'select',
     open: true,
     discardOnUnmount: browsing
@@ -93,7 +96,7 @@ export function AgentLaunchPickerPane(
   }
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }
-    if (result.entry.agent === entry.agent) {
+    if (agentPickerEntryKey(result.entry) === agentPickerEntryKey(entry)) {
       const draft = getEditDraft()
       if (draft) {
         pickModel(applyAgentPickerEdit(entry, draft, edit), close)
@@ -101,10 +104,7 @@ export function AgentLaunchPickerPane(
       return
     }
     const other = result.entry
-    const base =
-      (value?.agent === other.agent ? value : undefined) ??
-      draftForEntry?.(other) ??
-      agentPickerDraft(other)
+    const base = selectedDraft(other) ?? draftForEntry?.(other) ?? agentPickerDraft(other)
     const edited = applyAgentPickerEdit(other, base, edit)
     const modelPicked = true
     if (close) {
@@ -113,15 +113,15 @@ export function AgentLaunchPickerPane(
       onClose()
     } else {
       onPick(other.agent, edited, other, undefined, undefined, modelPicked)
-      onShowAgent(other.agent, edited)
+      onShowAgent(other, edited)
     }
   }
   // As the agent rows did: the form's setup for the agent in use, else only the agent and how it opens.
   const pickAgent = (picked: AgentPickerEntry, close: boolean) => {
     if (props.browseOnTab) {
-      return onShowAgent(picked.agent)
+      return onShowAgent(picked)
     }
-    const held = value?.agent === picked.agent ? value : undefined
+    const held = selectedDraft(picked)
     if (held) {
       onPick(picked.agent, held, picked)
     } else {
@@ -133,16 +133,16 @@ export function AgentLaunchPickerPane(
       onPick(
         picked.agent,
         undefined,
-        undefined,
-        picked.agent !== agent && row?.kind === 'chat' ? 'chat' : undefined
+        picked.codexProfileId ? picked : undefined,
+        agentPickerEntryKey(picked) !== selectedKey && row?.kind === 'chat' ? 'chat' : undefined
       )
     }
-    ;(close ? onClose : () => onShowAgent(picked.agent))()
+    ;(close ? onClose : () => onShowAgent(picked))()
   }
   if (!setup.ready) {
     return props.frame(null)
   }
-  const currentModel = value?.agent === agent ? value?.choices.model : undefined
+  const currentModel = selected?.choices.model
   const searchEntries = props.agentDisabledReason
     ? entries.filter((candidate) => !props.agentDisabledReason?.(candidate))
     : entries
@@ -171,7 +171,7 @@ export function AgentLaunchPickerPane(
       density={props.variant === 'switcher' ? 'switcher' : 'model'}
       search={{
         entries: searchEntries,
-        current: agent ? { agent, model: currentModel } : undefined,
+        current: selectedKey ? { agent: selectedKey, model: currentModel } : undefined,
         onPick: pickSearchResult,
         onPickAgent: pickAgent,
         choices: props.choices,

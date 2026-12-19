@@ -7,8 +7,12 @@ import {
   orderSearchedAgentPickerSetups,
   shareAgentPickerMatches
 } from './agent-launch-picker-search-share'
-import type { TuiAgent } from '../catalog/tui-agent'
-import type { AgentPickerEntry, AgentPickerModel } from './agent-launch-picker'
+import {
+  agentPickerEntryAliases,
+  agentPickerEntryKey,
+  type AgentPickerEntry,
+  type AgentPickerModel
+} from './agent-launch-picker'
 import type { AgentDedicatedChoices } from '../choices/agent-launch-choices'
 
 export type AgentPickerSetup = {
@@ -16,17 +20,6 @@ export type AgentPickerSetup = {
   model: AgentPickerModel
   choices: AgentDedicatedChoices
   label: string
-}
-
-const AGENT_SEARCH_ALIASES: Partial<Record<TuiAgent, readonly string[]>> = {
-  antigravity: ['agy']
-}
-
-function agentPickerEntryAliases(
-  entry: Pick<AgentPickerEntry, 'agent' | 'aliases'>
-): readonly string[] {
-  const builtIn = AGENT_SEARCH_ALIASES[entry.agent] ?? []
-  return entry.aliases?.length ? [...builtIn, ...entry.aliases] : builtIn
 }
 
 export function filterAgentPickerEntries(
@@ -284,17 +277,17 @@ export function searchAgentPickerModels(
       models: listedSearchedAgentModels(pickerModels(entry), limit)
     }))
   const key = (agent: string, model: string) => `${agent}\u0000${model}`
-  const namedAgents = new Set(lists.map(({ entry }) => entry.agent))
+  const namedAgents = new Set(lists.map(({ entry }) => agentPickerEntryKey(entry)))
   // Other agents' matches, and named agents' matches their lists may not reach, ranked apart so one
   // wide named catalog can't fill the pool before another agent's match.
   const others = rankAgentPickerSetups(
-    entries.filter((entry) => !namedAgents.has(entry.agent)),
+    entries.filter((entry) => !namedAgents.has(agentPickerEntryKey(entry))),
     words,
     Math.min(MATCH_ROWS, limit),
     shareAgentPickerMatches
   )
   const namedMatches = rankAgentPickerSetups(
-    entries.filter((entry) => namedAgents.has(entry.agent)),
+    entries.filter((entry) => namedAgents.has(agentPickerEntryKey(entry))),
     words,
     limit,
     interleaveAgentPickerMatches
@@ -319,10 +312,14 @@ export function searchAgentPickerModels(
   // A plain match the shown rows already list would repeat it. The rest rank by strength across
   // agents (an exact word before a prefix), so the strongest matches make the cut.
   const unlisted = (shown: AgentPickerSetup[]): RankedSetup[] => {
-    const listed = new Set(shown.map(({ entry, model }) => key(entry.agent, model.id)))
+    const listed = new Set(
+      shown.map(({ entry, model }) => key(agentPickerEntryKey(entry), model.id))
+    )
     return [...others, ...namedMatches]
       .filter(
-        (match) => !plain(match) || !listed.has(key(match.setup.entry.agent, match.setup.model.id))
+        (match) =>
+          !plain(match) ||
+          !listed.has(key(agentPickerEntryKey(match.setup.entry), match.setup.model.id))
       )
       .sort((a, b) => b.score - a.score)
   }

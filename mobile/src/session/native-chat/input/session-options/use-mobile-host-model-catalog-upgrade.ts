@@ -25,6 +25,7 @@ const LISTING_WAIT_TIMEOUT_MS = 45_000
 // Show host model listings as they arrive without waiting for session attach; unsupported hosts retain a nameless built-in list until options load.
 export function useMobileHostModelCatalogUpgrade(args: {
   agent: string | null
+  codexProfileId?: string | null
   selectedModel?: string
   modelCatalogCache?: HostModelCatalogCache | null
   client: RpcClient | null
@@ -52,6 +53,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
   const {
     activeOptionRecordRef,
     agent,
+    codexProfileId,
     client,
     enabled,
     fence,
@@ -78,7 +80,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
       return
     }
     let stale = false
-    const key = `${agent}\u0000${sessionId}`
+    const key = `${agent}\u0000${sessionId}${codexProfileId ? `\u0000${codexProfileId}` : ''}`
     // A read sent before the chat's first turn or send answers for the account a new chat pins;
     // so does the listing such a read waits on, whichever later run picks that up. Each new read decides alone.
     const readRecords = recordsNewChat.current
@@ -175,6 +177,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
   }, [
     activeOptionRecordRef,
     agent,
+    codexProfileId,
     client,
     enabled,
     fence,

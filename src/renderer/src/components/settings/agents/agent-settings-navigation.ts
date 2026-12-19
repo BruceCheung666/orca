@@ -1,9 +1,10 @@
+import type { THIRD_PARTY_CODEX } from '../../../../../shared/agent-accounts/codex/codex-profiles'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
 const AGENT_SETTINGS_ROW_PREFIX = 'settings-agent-'
 export const AGENT_SETTINGS_TARGET_WAIT_MS = 30_000
 
-export function getAgentSettingsRowId(agent: TuiAgent): string {
+export function getAgentSettingsRowId(agent: TuiAgent | typeof THIRD_PARTY_CODEX): string {
   return `${AGENT_SETTINGS_ROW_PREFIX}${agent}`
 }
 

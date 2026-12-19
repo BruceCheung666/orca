@@ -1,3 +1,4 @@
+import { THIRD_PARTY_CODEX } from '../../../../shared/agent-accounts/codex/codex-profiles'
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, SquareTerminal } from 'lucide-react'
@@ -9,7 +10,10 @@ import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentPickerRailTab, type AgentPickerRailVariant } from './AgentPickerRailTab'
 import { bindAgentRailScroll, revealAgent } from './agent-picker-rail-scroll'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import {
+  agentPickerEntryKey,
+  type AgentPickerEntry
+} from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 type Agent = AgentPickerEntry['agent']
 
@@ -86,11 +90,11 @@ const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: 
 export type AgentPickerAgentRailProps = {
   entries: AgentPickerEntry[]
   /** Null while the Blank Terminal tile is the selected agent. */
-  pane: Agent | null
+  pane: string | null
   blankTerminal?: AgentPickerChoice
   defaultAgent?: Agent | 'blank' | null
   onSetDefault?: (agent: Agent) => void
-  onSelect: (agent: Agent) => void
+  onSelect: (entry: AgentPickerEntry) => void
   matchingAgents?: readonly string[]
   /** ArrowUp from the first agent, or Shift+Tab: the rows over the rail. */
   onLeaveUp?: () => void
@@ -305,29 +309,33 @@ function AgentPickerAgentList({
       ) : null}
       {entries.map((entry) => {
         const missing = entry.surfaces.length === 0
-        const matched = matchingAgents?.includes(entry.agent) ?? false
+        const key = agentPickerEntryKey(entry)
+        const matched = matchingAgents?.includes(key) ?? false
         const disabledReason = agentDisabledReason?.(entry) ?? undefined
         return (
           <AgentDefaultContextMenu
-            key={entry.agent}
-            isDefault={defaultAgent === entry.agent}
+            key={key}
+            isDefault={defaultAgent === key}
             onSetDefault={
-              onSetDefault && !missing && !disabledReason
+              onSetDefault && !entry.codexProfileId && !missing && !disabledReason
                 ? () => onSetDefault(entry.agent)
                 : undefined
             }
           >
             <AgentPickerRailTab
               label={entry.label}
-              selected={entry.agent === pane}
+              selected={key === pane}
               missing={missing}
               dimmed={Boolean(matchingAgents?.length) && !matched}
               matched={matched}
               disabledReason={disabledReason}
               variant={variant}
-              onClick={() => onSelect(entry.agent)}
+              onClick={() => onSelect(entry)}
             >
-              <AgentVariantIcon agent={entry.agent} size={18} />
+              <AgentVariantIcon
+                agent={entry.codexProfileId ? THIRD_PARTY_CODEX : entry.agent}
+                size={18}
+              />
             </AgentPickerRailTab>
           </AgentDefaultContextMenu>
         )

@@ -1,3 +1,4 @@
+import { selectedAgentKey } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import type {
@@ -47,6 +48,7 @@ export function pickedSwitchSummary(
   const { model, effort, fastMode, serviceTier } = picked.options ?? {}
   return {
     agent: picked.agent,
+    ...(picked.codexProfileId ? { codexProfileId: picked.codexProfileId } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
@@ -75,17 +77,20 @@ export function resolveHarnessSwitchCurrent(args: {
     return activeOptimistic.target ?? undefined
   }
   const localCurrent =
-    picked && picked.agent !== activeAgent && picked.pickedFromAgent === activeAgent
+    picked && selectedAgentKey(picked) !== activeAgent && picked.pickedFromAgent === activeAgent
       ? picked
       : undefined
   const hostStaged =
-    stagedTargetSupported && stagedTargetSelection && stagedTargetSelection.agent !== activeAgent
+    stagedTargetSupported &&
+    stagedTargetSelection &&
+    selectedAgentKey(stagedTargetSelection) !== activeAgent
       ? stagedTargetSelection
       : undefined
   if (hostStaged) {
     return {
       ...hostStaged,
-      ...(localCurrent?.agent === hostStaged.agent &&
+      ...(localCurrent &&
+      selectedAgentKey(localCurrent) === selectedAgentKey(hostStaged) &&
       localCurrent.options?.model === hostStaged.options?.model &&
       localCurrent.modelLabel
         ? { modelLabel: localCurrent.modelLabel }
@@ -94,14 +99,4 @@ export function resolveHarnessSwitchCurrent(args: {
     }
   }
   return stagedTargetSupported && stagedTargetSelection !== undefined ? undefined : localCurrent
-}
-
-export function sendableTargetSelection(
-  picked: NativeChatComposerTargetSelection
-): StructuredAgentSessionTargetSelection {
-  return {
-    agent: picked.agent,
-    ...(picked.options ? { options: picked.options } : {}),
-    ...(picked.permissionMode ? { permissionMode: picked.permissionMode } : {})
-  }
 }

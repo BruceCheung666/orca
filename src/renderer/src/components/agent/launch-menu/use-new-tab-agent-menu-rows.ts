@@ -11,7 +11,12 @@ import {
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
 import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import type { AgentMenuRowsTarget, NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import {
+  codexProfileMenuSource,
+  menuDetectionScope,
+  type AgentMenuRowsTarget,
+  type NewTabAgentMenuModel
+} from './new-tab-agent-menu-model'
 
 import { useMemo } from 'react'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -81,7 +86,11 @@ export function useAgentMenuObservation(
   // Why: acquiring while the workspace is shown means the first open already knows its agents.
   const acquireTarget = viewActive && (open || shown) ? detectionTarget : undefined
   const detection = useAgentMenuDetection({
-    acquired: useDetectedAgents(acquireTarget, 'enabled', options?.observationGroup),
+    acquired: useDetectedAgents(
+      acquireTarget,
+      menuDetectionScope(state.settings),
+      options?.observationGroup
+    ),
     detectionTarget,
     unresolvedTarget,
     open: viewActive && open,
@@ -207,17 +216,26 @@ export function useAgentMenuObservation(
     ? undefined
     : ExecutionHost.parseExecutionHostId(facts.executionHostId)?.id
   const { detectedIds } = detection
-  const rows = buildNewTabAgentMenuRows({
-    settings,
+  const inventory = {
     detectedOnHost: detectedIds,
-    chatAgents,
-    chatProgram: (agent) =>
-      unresolvedTarget ? 'unlearned' : readChatProgram(hostStatuses, agent, input, detectedIds),
+    chatProgram: (agent: TuiAgent) =>
+      unresolvedTarget
+        ? ('unlearned' as const)
+        : readChatProgram(hostStatuses, agent, input, detectedIds),
     hostChatAnswer: answerFor,
     offerAgentSetup: options?.offerAgentSetup,
     includeChatOnlyInstalled: options?.includeChatOnlyInstalled,
     hostPlatform: facts.hostPlatform
+  }
+  const rows = buildNewTabAgentMenuRows({
+    ...inventory,
+    settings,
+    chatAgents
   }).map((row) => ({ ...row, executionHostId }))
+  const profileSource =
+    unresolvedTarget || detectionTarget?.kind === 'ssh'
+      ? {}
+      : codexProfileMenuSource(settings, inventory, executionHostId)
   const { acquisitionKey, contextKey } = agentMenuContextKeys(workspace, launchCwd, facts)
   const model: NewTabAgentMenuModel = loading
     ? {
@@ -227,6 +245,7 @@ export function useAgentMenuObservation(
     : {
         state: 'settled',
         rows,
+        ...profileSource,
         detection,
         defaultTuiAgent: settings?.defaultTuiAgent,
         terminalPending,

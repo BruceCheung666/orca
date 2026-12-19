@@ -16,7 +16,7 @@ import { structuredAgentSessionGoalObjective } from '../../../../../../src/share
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { structuredAgentSessionSendSwitchesAgent } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-delivery'
+import { selectionSwitchesAgent } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-delivery'
 import { resolveMobileStructuredSendControl } from './mobile-structured-send-queue-rule'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type {
@@ -45,6 +45,7 @@ export type { StructuredMobileSendAttachment }
 
 export function useMobileStructuredSendWithOutcome(args: {
   agent: string | null
+  activeCodexProfileId?: string | null
   client: RpcClient | null
   sessionId: string | null
   enabled: boolean
@@ -82,7 +83,10 @@ export function useMobileStructuredSendWithOutcome(args: {
   sendOptions?: () => Readonly<Record<string, string>> | undefined
   targetSelection?: StructuredAgentSessionTargetSelection
   preserveHostStagedTarget?: boolean
-  hostSupport?: Pick<StructuredAgentSessionHostSupport, 'sendSkills' | 'switchProvider'> | null
+  hostSupport?: Pick<
+    StructuredAgentSessionHostSupport,
+    'sendSkills' | 'switchProvider' | 'codexProfileSwitch'
+  > | null
 }): (
   text: string,
   images?: string[],
@@ -122,9 +126,8 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       const explicitTarget = intent?.targetSelection ?? intent?.queued?.targetSelection
       if (
-        !switchCapable &&
-        explicitTarget &&
-        structuredAgentSessionSendSwitchesAgent(explicitTarget.agent, agent ?? undefined)
+        (explicitTarget?.codexProfileId !== undefined && !hostSupport?.codexProfileSwitch) ||
+        (!switchCapable && selectionSwitchesAgent(explicitTarget, agent, a.activeCodexProfileId))
       ) {
         onSendError(
           translate(
@@ -137,10 +140,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       const willSwitchAgent =
         switchCapable &&
         !intent?.message &&
-        structuredAgentSessionSendSwitchesAgent(
-          (explicitTarget ?? a.targetSelection)?.agent,
-          agent ?? undefined
-        )
+        selectionSwitchesAgent(explicitTarget ?? a.targetSelection, agent, a.activeCodexProfileId)
       const timeoutMs = timeoutForDeadline(deadline)
       if (timeoutMs === null || (attachments === undefined && (images?.length ?? 0) > 0)) {
         onSendError(sendCopy.messageNotSentText())

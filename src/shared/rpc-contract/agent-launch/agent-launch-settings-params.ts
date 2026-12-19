@@ -49,6 +49,7 @@ const Name = lazyZodSchema(() =>
 
 export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
+    z.strictObject({ type: z.literal('codex-profiles-availability'), enabled: z.boolean() }),
     z
       .object({
         type: z.literal('save-codex-profile'),

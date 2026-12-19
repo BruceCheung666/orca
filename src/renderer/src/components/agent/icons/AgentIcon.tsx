@@ -1,3 +1,5 @@
+import { Network } from 'lucide-react'
+import { THIRD_PARTY_CODEX } from '../../../../../shared/agent-accounts/codex/codex-profiles'
 import type React from 'react'
 import { cn } from '@/lib/class-names'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
@@ -21,7 +23,7 @@ export function AgentIcon({
   className,
   monochrome = false
 }: {
-  agent: TerminalAgent | null | undefined
+  agent: TerminalAgent | typeof THIRD_PARTY_CODEX | null | undefined
   size?: number
   className?: string
   monochrome?: boolean
@@ -33,6 +35,9 @@ export function AgentIcon({
   }
   if (agent === 'claude' || agent === 'claude-agent-teams') {
     return <ClaudeIcon size={size} className={className} monochrome={monochrome} />
+  }
+  if (agent === THIRD_PARTY_CODEX) {
+    return <Network aria-hidden size={size} className={className} />
   }
   if (agent === 'codex') {
     return <OpenAIIcon size={size} className={className} />

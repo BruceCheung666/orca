@@ -1,7 +1,11 @@
+import { translate } from '@/i18n/i18n'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerModels } from '../../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { codexProfileModels } from '../../../../../shared/agent-accounts/codex/codex-profiles'
+import {
+  codexProfileModels,
+  THIRD_PARTY_CODEX
+} from '../../../../../shared/agent-accounts/codex/codex-profiles'
 import {
   codexProfileModelOptions,
   enrichCodexProfileCatalog
@@ -28,21 +32,24 @@ export function codexProfileMenuRows(model?: NewTabAgentMenuModel, query = ''): 
   if (model?.state !== 'settled' || !model.codexProfiles?.length) {
     return []
   }
-  const codex = listAgentMenuRows(model.rows).find(
-    (row) =>
-      row.agent === 'codex' &&
-      row.kind !== 'chat-unavailable' &&
-      !(row.kind === 'chat' && row.setup)
-  )
+  const codex =
+    model.codexProfileRow ??
+    listAgentMenuRows(model.rows).find(
+      (row) =>
+        row.agent === 'codex' &&
+        row.kind !== 'chat-unavailable' &&
+        !(row.kind === 'chat' && row.setup)
+    )
   if (!codex) {
     return []
   }
+  const title = translate('settings.agents.codexProfiles.title', 'Third-party Codex')
   const tokens = query.trim().toLowerCase().split(/\s+/)
   return model.codexProfiles.flatMap((profile) => {
     const { id, name, modelCapabilities } = profile
     const models = codexProfileModels(profile)
     const match = models.find((entry) => {
-      const label = ['codex', name, entry].join(' ').toLowerCase()
+      const label = [title, name, entry].join(' ').toLowerCase()
       return tokens.every((token) => label.includes(token))
     })
     return match
@@ -118,7 +125,7 @@ export function CodexProfileMenuRows({
               row,
               label,
               <>
-                <AgentIcon agent="codex" size={14} />
+                <AgentIcon agent={THIRD_PARTY_CODEX} size={14} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{label}</span>
                   <span className="block truncate text-xs font-normal text-muted-foreground">
@@ -158,12 +165,24 @@ export function CodexProfileMenuRows({
   )
 }
 
-export function codexProfileEntry(entry: AgentPickerEntry, row: ProfileRow): AgentPickerEntry {
+export function codexProfileEntry(
+  entry: AgentPickerEntry | undefined,
+  row: ProfileRow,
+  detectedIds: readonly NewTabAgentMenuRow['agent'][] | null
+): AgentPickerEntry {
   const profile = row.codexProfile
+  const other = otherSurfaceRow(row, detectedIds)
+  const rows = other ? [row, other] : [row]
   return {
-    ...entry,
+    agent: 'codex',
+    codexProfileId: profile.id,
+    worktreeId: entry?.worktreeId,
+    draftTarget: entry?.draftTarget,
+    ownerKey: entry?.ownerKey,
     label: rowLabel(row),
-    rows: entry.rows.map((item) => ({ ...item, codexProfile: profile })),
+    rows,
+    defaultSurface: row.kind === 'chat' ? 'chat' : 'terminal',
+    surfaces: rows.map((item) => (item.kind === 'chat' ? 'chat' : 'terminal')),
     terminal: { model: profile.model },
     structured: { model: profile.model },
     arguments: null,
@@ -175,11 +194,11 @@ export function codexProfileEntry(entry: AgentPickerEntry, row: ProfileRow): Age
     catalog: enrichCodexProfileCatalog(
       {
         origin: 'probe',
-        fetchedAt: entry.catalog.origin === 'unknown' ? 0 : entry.catalog.fetchedAt,
+        fetchedAt: !entry || entry.catalog.origin === 'unknown' ? 0 : entry.catalog.fetchedAt,
         listingNamesConfiguredModel: true,
         models: codexProfileModelOptions(profile)
       },
-      agentPickerModels(entry, 'chat')
+      entry ? agentPickerModels(entry, 'chat') : []
     )
   }
 }

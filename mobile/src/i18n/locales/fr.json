@@ -1611,6 +1611,7 @@
       "allowToolCallTitle": "Autoriser cet appel d’outil ?"
     },
     "harnessSwitch": {
+      "thirdPartyCodex": "Codex tiers",
       "pendingNextTurn": "Passage à {{agent}} pour votre prochain message",
       "queuedMessageSwitchesTo": "Le message en file d’attente fait passer le chat à {{agent}}",
       "currentAgent": "Actuel",

@@ -113,10 +113,7 @@ export async function resolveUnlaunchedIntent(
   }
   // Before any workspace exists; a reused terminal already runs its agent, so only new launches refuse.
   if (!params.reuseTerminal) {
-    assertTuiAgentLaunchEnabled(
-      params.agent,
-      runtime.requireStore().getSettings().disabledTuiAgents
-    )
+    assertTuiAgentLaunchEnabled(params.agent, runtime.requireStore().getSettings(), profileId)
   }
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)
   await validateReusedTerminal(intent, runtime)

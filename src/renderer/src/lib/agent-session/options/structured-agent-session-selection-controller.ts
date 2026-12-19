@@ -12,6 +12,7 @@ import {
   type StructuredSessionSelectionController
 } from '../../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { agentTargetKey } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { enqueueSessionOptionSettingsWrite } from '@/components/native-chat/session/options/native-chat-session-option-settings-write'
 
@@ -49,6 +50,7 @@ const controllers = new Map<
   {
     sessionId: string
     host: string
+    agent: AgentType
     controller: SessionSelectionController
     originalRevision: () => number | undefined
     release: () => void
@@ -77,11 +79,16 @@ function deleteIndexKey(index: Map<string, Set<string>>, bucket: string, key: st
   }
 }
 
-function selectionKey(target: RuntimeClientTarget, sessionId: string, agent: AgentType): string {
+function selectionKey(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  agent: AgentType,
+  codexProfileId?: string | null
+): string {
   return JSON.stringify([
     target.kind === 'local' ? 'local' : target.environmentId,
     sessionId,
-    agent
+    agentTargetKey(agent, codexProfileId)
   ])
 }
 
@@ -89,10 +96,11 @@ function selectionKey(target: RuntimeClientTarget, sessionId: string, agent: Age
 export function structuredSessionSelectionController(
   target: RuntimeClientTarget,
   sessionId: string,
-  agent: AgentType
+  agent: AgentType,
+  codexProfileId?: string | null
 ) {
   const host = target.kind === 'local' ? 'local' : target.environmentId
-  const key = selectionKey(target, sessionId, agent)
+  const key = selectionKey(target, sessionId, agent, codexProfileId)
   const existing = controllers.get(key)
   if (existing) {
     return existing.controller
@@ -106,6 +114,9 @@ export function structuredSessionSelectionController(
   const isCurrent = () => controllers.get(key)?.controller === controller
   const controller: SessionSelectionController = {
     ...createStructuredSessionSelectionController((picks) => {
+      if (agent === 'codex' && codexProfileId) {
+        return
+      }
       void controller
         .request((options) => {
           const mutation = { type: 'apply-picks', agent, picks, sessionId } as const
@@ -144,6 +155,7 @@ export function structuredSessionSelectionController(
   controllers.set(key, {
     sessionId,
     host,
+    agent,
     controller,
     originalRevision: () => originalRevision,
     release: () => release()
@@ -178,7 +190,13 @@ export function disposeStructuredSessionSelection(
   sessionId: string,
   agent: AgentType
 ): void {
-  endSelection(selectionKey(target, sessionId, agent))
+  const host = target.kind === 'local' ? 'local' : target.environmentId
+  for (const key of Array.from(keysBySession.get(sessionId) ?? [])) {
+    const entry = controllers.get(key)
+    if (entry?.host === host && entry.agent === agent) {
+      endSelection(key)
+    }
+  }
 }
 
 /** Closing/purging a chat explicitly ends its transient operations, including ambiguous writes. */

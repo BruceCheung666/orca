@@ -119,6 +119,7 @@ export function normalizeLoadedGlobalSettings(
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
     defaultWorktreeHostId: normalizeDefaultWorktreeHostId(parsed.settings?.defaultWorktreeHostId),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
+    codexProfilesEnabled: parsed.settings?.codexProfilesEnabled !== false,
     codexProfiles: normalizeCodexProfiles(parsed.settings?.codexProfiles),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(
       parsed.settings?.nativeChatAppearance

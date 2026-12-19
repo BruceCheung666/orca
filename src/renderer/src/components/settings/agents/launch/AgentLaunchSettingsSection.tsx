@@ -156,6 +156,7 @@ function LocalAgentLaunchSettings({
       const before = permissions()
       if (
         mutation.type === 'launch-choices' ||
+        mutation.type === 'codex-profiles-availability' ||
         mutation.type === 'save-codex-profile' ||
         mutation.type === 'remove-codex-profile'
       ) {

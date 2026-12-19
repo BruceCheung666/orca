@@ -1,3 +1,4 @@
+import type { THIRD_PARTY_CODEX } from '../../agent-accounts/codex/codex-profiles'
 // Persist the default surface independently from per-agent overrides.
 
 import type { GlobalSettings } from '../../settings/global-settings-types'
@@ -32,7 +33,7 @@ export function normalizeNativeChatProviderChoices(value: unknown): NativeChatPr
 
 export function buildNativeChatProviderUpdate(
   settings: Partial<NativeChatProviderSettings> | null | undefined,
-  agent: TuiAgent,
+  agent: TuiAgent | typeof THIRD_PARTY_CODEX,
   on: boolean
 ): Pick<GlobalSettings, 'nativeChatProviders'> {
   const choices = normalizeNativeChatProviderChoices(settings?.nativeChatProviders)

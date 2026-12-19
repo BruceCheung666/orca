@@ -1,9 +1,11 @@
+import { THIRD_PARTY_CODEX } from '../../agent-accounts/codex/codex-profiles'
 import type { AgentType } from '../contracts/agent-status-types'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 
 // Share agent names across desktop and mobile; the extra keys are status-only aliases outside the launch catalog.
 const WELL_KNOWN_LABELS: Record<string, string> = {
   ...TUI_AGENT_DISPLAY_NAMES,
+  [THIRD_PARTY_CODEX]: 'Third-party Codex',
   qodercli: 'Qoder CLI',
   qoderclicn: 'Qoder CLI China',
   dsb: 'DeepSeek Build'

@@ -1565,6 +1565,7 @@
       "allowToolCallTitle": "Diesen Tool-Aufruf zulassen?"
     },
     "harnessSwitch": {
+      "thirdPartyCodex": "Codex von Drittanbietern",
       "pendingNextTurn": "Wechselt für deine nächste Nachricht zu {{agent}}",
       "queuedMessageSwitchesTo": "Die Nachricht in der Warteschlange wechselt zu {{agent}}",
       "currentAgent": "Aktuell",

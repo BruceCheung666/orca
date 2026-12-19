@@ -87,6 +87,7 @@ export function mobileQueuedMessageCards(
   facts: {
     agentWorking?: boolean
     chatAgent?: string
+    codexProfileId?: string | null
     nextWhileMonitoring?: string | null
     queuePaused?: boolean
     agentName?: string

@@ -1,3 +1,4 @@
+import { sessionAgentKey } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -81,7 +82,7 @@ export function wireStructuredAgentSessionQueuedMessages(
           ? { providerSwitchedAtFence: record.providerSwitchedAtFence }
           : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
-        ...(released && record ? { picks: { owner: record.provider } } : {})
+        ...(released && record ? { picks: { owner: sessionAgentKey(record) } } : {})
       }
     },
     submissionReceipt: (sessionId) => context().deps.store.submissionReceipt(sessionId),

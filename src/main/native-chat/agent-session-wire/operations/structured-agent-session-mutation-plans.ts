@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionRecordAcceptance } from '../../../runtime/agent-session/records/agent-session-store-mutation'
 import type { JournalReceiptRowBinding } from '../../agent-session-journal/journal-writer-effects'
 // Command receipts prove acceptance; other plans use ledger rows and journal replay.
@@ -269,18 +270,8 @@ export function cancelPlan(params: {
 }
 
 export function setTargetSelectionPlan(
-  params: {
-    targetSelection: {
-      agent: string
-      options?: Readonly<Record<string, string>>
-      permissionMode?: string
-    } | null
-  },
-  readCurrent?: () => {
-    agent: string
-    options?: Readonly<Record<string, string>>
-    permissionMode?: string
-  } | null
+  params: { targetSelection: StructuredAgentSessionTargetSelection | null },
+  readCurrent?: () => StructuredAgentSessionTargetSelection | null
 ) {
   return {
     method: 'agentSession.setTargetSelection',

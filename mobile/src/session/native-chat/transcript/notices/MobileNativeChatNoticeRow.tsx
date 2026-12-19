@@ -196,8 +196,8 @@ export function MobileNativeChatNoticeRow({
       return (
         <MobileNativeChatDivider
           label={t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {
-            from: mobileTuiAgentLabel(look.fromAgent),
-            to: mobileTuiAgentLabel(look.toAgent)
+            from: look.fromProfileName ?? mobileTuiAgentLabel(look.fromAgent),
+            to: look.toProfileName ?? mobileTuiAgentLabel(look.toAgent)
           })}
           fontScale={fontScale}
         />

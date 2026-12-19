@@ -21,6 +21,7 @@ export type AgentStartupSettings = Partial<
   Pick<
     GlobalSettings,
     | 'codexProfiles'
+    | 'codexProfilesEnabled'
     | 'agentCmdOverrides'
     | 'agentDefaultArgs'
     | 'agentLaunchChoices'
@@ -70,7 +71,7 @@ export function resolveAgentStartupPlanInputs(args: {
   const profile = profileId
     ? args.settings.codexProfiles?.find((entry) => entry.id === profileId)
     : undefined
-  if (profileId && !profile) {
+  if (profileId && (!profile || args.settings.codexProfilesEnabled === false)) {
     throw new Error('This Codex profile is no longer available on the execution host.')
   }
   // Official command overrides, model picks and environment may redirect the provider.

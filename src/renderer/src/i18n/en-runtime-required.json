@@ -3488,10 +3488,6 @@
   },
   "settings": {
     "agents": {
-      "codexProfiles": {
-        "description": "Add a Responses API provider, then choose it in a new or existing chat. Each profile uses its own Codex home.",
-        "title": "Third-party Codex"
-      },
       "defaultSurfaceKeptChat_one": "{{agents}} stays as a chat, as you set.",
       "defaultSurfaceKeptChat_other": "{{agents}} stay as chats, as you set.",
       "defaultSurfaceKeptTerminal_one": "{{agents}} stays in the terminal, as you set.",

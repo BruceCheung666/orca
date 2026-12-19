@@ -111,7 +111,8 @@ export async function resolveAgentTerminalCreateOptions(
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    assertTuiAgentLaunchEnabled(opts.startupAgent, store.getSettings().disabledTuiAgents)
+    const profileId = sessionOptions?.codexProfileId
+    assertTuiAgentLaunchEnabled(opts.startupAgent, store.getSettings(), profileId)
   }
   if (!launchAgent || !store) {
     return opts

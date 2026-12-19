@@ -46,8 +46,11 @@ import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-
 type HarnessSwitchOptions = Readonly<Record<string, string>>
 export type MobileStructuredHarnessSwitch = {
   activeAgent: string | null
+  activeCodexProfileId?: string | null
+  canSwitchCodexProfiles?: boolean
   pendingSwitch: {
     agent: string
+    codexProfileId?: string | null
     model?: string
     effort?: string
     fastMode?: string
@@ -61,7 +64,13 @@ export type MobileStructuredHarnessSwitch = {
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   targetModelLabel?: string
   unavailableReason: MobileHarnessSwitchUnavailableReason | null
-  switchTo: (a: string, o?: HarnessSwitchOptions, m?: string, p?: string) => Promise<boolean>
+  switchTo: (
+    a: string,
+    o?: HarnessSwitchOptions,
+    m?: string,
+    p?: string,
+    codexProfileId?: string | null
+  ) => Promise<boolean>
   cancelSwitch: () => Promise<boolean>
 }
 

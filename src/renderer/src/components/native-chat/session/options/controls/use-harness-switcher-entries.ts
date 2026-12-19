@@ -1,3 +1,7 @@
+import {
+  codexProfileEntry,
+  codexProfileMenuRows
+} from '../../../../agent/launch-menu/CodexProfileMenuRows'
 import { useMemo } from 'react'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -11,7 +15,14 @@ import type { NativeChatHarnessSwitchControl } from '../structured/use-native-ch
 
 export type HarnessSwitchSource = Pick<
   NativeChatHarnessSwitchControl,
-  'worktreeId' | 'target' | 'activeAgent' | 'selectedAgent' | 'unavailable'
+  | 'worktreeId'
+  | 'target'
+  | 'activeAgent'
+  | 'selectedAgent'
+  | 'unavailable'
+  | 'canSwitchCodexProfiles'
+  | 'activeCodexProfileId'
+  | 'pickedTargetSelection'
 >
 
 /** Resolve detection and menu scope from the chat's authoritative host so remote chats never read local catalogs. */
@@ -66,6 +77,14 @@ export function useHarnessSwitcherEntries(
   )
   const observation = useAgentMenuObservation(menuTarget, true, detectionTarget)
   const blocked = Boolean(harnessSwitch.unavailable)
+  const active = harnessSwitch.activeCodexProfileId ? undefined : harnessSwitch.activeAgent
+  const selected = (
+    harnessSwitch.pickedTargetSelection
+      ? harnessSwitch.pickedTargetSelection.codexProfileId
+      : harnessSwitch.activeCodexProfileId
+  )
+    ? undefined
+    : harnessSwitch.selectedAgent
   // Terminal-only agents (and locked-out agents when blocked) are dropped before inventory so they start no catalog reads.
   const chatModel = useMemo(
     () =>
@@ -74,19 +93,33 @@ export function useHarnessSwitcherEntries(
             ...observation.model,
             rows: observation.model.rows.filter((row) =>
               blocked
-                ? row.agent === harnessSwitch.activeAgent
-                : agentMenuRowSupportsChat(row) ||
-                  row.agent === harnessSwitch.selectedAgent ||
-                  row.agent === harnessSwitch.activeAgent
+                ? row.agent === active
+                : agentMenuRowSupportsChat(row) || row.agent === selected || row.agent === active
             )
           }
         : observation.model,
-    [blocked, observation.model, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
+    [blocked, observation.model, active, selected]
   )
   const entries = useAgentLaunchPickerInventory(inventoryWorktreeId, chatModel, true, paneAgent)
   const listed = useMemo(() => {
-    if (!blocked || observation.model.state !== 'settled') {
+    if (observation.model.state !== 'settled') {
       return entries
+    }
+    if (!blocked) {
+      if (!harnessSwitch.canSwitchCodexProfiles) {
+        return entries
+      }
+      const profiles = codexProfileMenuRows(observation.model).filter(agentMenuRowSupportsChat)
+      if (!profiles.length) {
+        return entries
+      }
+      const index = entries.findIndex((entry) => entry.agent === 'codex')
+      const { detectedIds } = observation.model.detection
+      const added = profiles.map((row) => {
+        const entry = codexProfileEntry(entries[index], row, detectedIds)
+        return { ...entry, defaultSurface: 'chat' as const }
+      })
+      return entries.toSpliced(index === -1 ? entries.length : index + 1, 0, ...added)
     }
     const seen = new Set<string>(entries.map((entry) => entry.agent))
     seen.add(harnessSwitch.activeAgent)
@@ -109,7 +142,13 @@ export function useHarnessSwitcherEntries(
       })
     }
     return stubs.length > 0 ? [...entries, ...stubs] : entries
-  }, [blocked, entries, harnessSwitch.activeAgent, observation.model])
+  }, [
+    blocked,
+    entries,
+    harnessSwitch.activeAgent,
+    harnessSwitch.canSwitchCodexProfiles,
+    observation.model
+  ])
   return {
     entries: listed,
     loadingAgents: observation.model.state === 'loading' ? observation.model.placeholderCount : 0

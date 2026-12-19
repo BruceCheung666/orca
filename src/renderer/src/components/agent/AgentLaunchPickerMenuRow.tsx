@@ -1,3 +1,4 @@
+import { THIRD_PARTY_CODEX } from '../../../../shared/agent-accounts/codex/codex-profiles'
 import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
 import { memo, useId } from 'react'
 import { Button } from '@/components/ui/button'
@@ -135,7 +136,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
             }
           }}
         >
-          <AgentIcon agent={entry.agent} size={14} />
+          <AgentIcon agent={entry.codexProfileId ? THIRD_PARTY_CODEX : entry.agent} size={14} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate">{label}</span>
             {entry.description ? (
@@ -219,7 +220,7 @@ export const AgentPickerMenuRow = memo(function AgentPickerMenuRow({
               aria-disabled={launchBlocked || undefined}
               aria-describedby={launchBlocked ? reasonId : undefined}
             >
-              <AgentIcon agent={entry.agent} size={14} />
+              <AgentIcon agent={entry.codexProfileId ? THIRD_PARTY_CODEX : entry.agent} size={14} />
               <span className="min-w-0 flex-1 truncate text-left">{label}</span>
               {anchorShortcut ? (
                 <DropdownMenuShortcut>{anchorShortcut}</DropdownMenuShortcut>

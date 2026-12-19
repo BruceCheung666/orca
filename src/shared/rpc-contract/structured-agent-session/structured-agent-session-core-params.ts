@@ -1,5 +1,5 @@
-import { isCodexProfileId } from '../../agent-accounts/codex/codex-profiles'
 import * as z from 'zod'
+import { isCodexProfileId } from '../../agent-accounts/codex/codex-profiles'
 import { AgentSessionSelectionSchema } from '../../agent-session/options/protocol/agent-session-execution-options'
 import {
   SendBody,
@@ -94,9 +94,15 @@ export const PickedAgent = lazyZodSchema(() =>
   z
     .object({
       agent: StructuredAgent,
+      codexProfileId: z.custom<string>(isCodexProfileId).nullable().optional(),
       permissionMode: z.enum(['own', 'ask', 'accept-edits', 'auto', 'full-access']).optional()
     })
     .strict()
+    .refine((target) => target.codexProfileId === undefined || target.agent === 'codex')
+)
+
+const TargetSelection = lazyZodSchema(() =>
+  PickedAgent.safeExtend({ options: AgentSessionOptions.optional() })
 )
 
 export const SendParams = lazyZodSchema(() =>
@@ -112,7 +118,7 @@ export const SendParams = lazyZodSchema(() =>
       selection: AgentSessionSelectionSchema.optional(),
       /** Harness the client's options/selection were composed for; gate strict payloads on agent-session.switch-provider.v2. */
       optionsAgent: StructuredAgent.optional(),
-      targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).optional(),
+      targetSelection: TargetSelection.optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
       usageLimitContinuation: z
@@ -244,7 +250,7 @@ export const SetOptionParams = lazyZodSchema(() =>
 export const SetTargetSelectionParams = lazyZodSchema(() =>
   z.strictObject({
     envelope: MutationEnvelope,
-    targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).nullable()
+    targetSelection: TargetSelection.nullable()
   })
 )
 

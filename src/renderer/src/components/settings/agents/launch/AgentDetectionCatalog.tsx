@@ -4,11 +4,11 @@ import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
-import type { AgentCatalogRowProps } from './AgentCatalogRow'
+import type { AgentCatalogRowProps, CodexProfileRowProps } from './AgentCatalogRow'
 import { agentCatalogRowInitiallyExpanded } from './agent-catalog-row-expansion'
 import { AgentCatalogRowHost } from './AgentCatalogRowHost'
 import type { AgentCatalogRowHost as RowHost } from './agent-catalog-row-placement'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { THIRD_PARTY_CODEX } from '../../../../../../shared/agent-accounts/codex/codex-profiles'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
 import { AGENTS_INSTALLED_SECTION_ID } from '../agents-search'
@@ -22,6 +22,7 @@ export function AgentDetectionCatalog({
   activeServerEnvironmentId,
   activeServerName,
   onRefresh,
+  codexProfileRow,
   getRowProps
 }: {
   detectedAgents: AgentCatalogEntry[]
@@ -32,26 +33,39 @@ export function AgentDetectionCatalog({
   activeServerEnvironmentId: string | null
   activeServerName: string | null
   onRefresh: () => void
+  codexProfileRow?: Omit<CodexProfileRowProps, 'homepageUrl' | 'isDetected'>
   getRowProps: (agent: AgentCatalogEntry, isDetected: boolean) => AgentCatalogRowProps
 }): React.JSX.Element {
   const t = useTranslate()
   const installedBody = useRef<HTMLDivElement>(null)
   const availableBody = useRef<HTMLDivElement>(null)
-  const [hosts] = useState(() => new Map<TuiAgent, RowHost>())
-  const [expandedByAgent, setExpandedByAgent] = useState<Partial<Record<TuiAgent, boolean>>>({})
+  type Row = AgentCatalogRowProps | CodexProfileRowProps
+  const [hosts] = useState(() => new Map<Row['agentId'], RowHost>())
+  const [expandedByAgent, setExpandedByAgent] = useState<Partial<Record<Row['agentId'], boolean>>>(
+    {}
+  )
   const sections = [
     { agents: detectedAgents, installed: true },
     { agents: undetectedAgents, installed: false }
-  ]
-  const rows = sections.flatMap(({ agents, installed }) =>
-    agents.map((agent) => ({ agent, row: getRowProps(agent, installed) }))
-  )
-  const arriving = rows.filter(({ agent }) => !Object.hasOwn(expandedByAgent, agent.id))
+  ].map(({ agents, installed }) => ({
+    installed,
+    agents: agents.flatMap<Row>((agent) => {
+      const row = getRowProps(agent, installed)
+      return agent.id === 'codex' && codexProfileRow
+        ? [row, { ...codexProfileRow, isDetected: installed, homepageUrl: row.homepageUrl }]
+        : [row]
+    })
+  }))
+  const rows = sections.flatMap(({ agents }) => agents)
+  const arriving = rows.filter(({ agentId }) => !Object.hasOwn(expandedByAgent, agentId))
   if (arriving.length > 0) {
     setExpandedByAgent({
       ...expandedByAgent,
       ...Object.fromEntries(
-        arriving.map(({ agent, row }) => [agent.id, agentCatalogRowInitiallyExpanded(row)])
+        arriving.map((row) => [
+          row.agentId,
+          row.agentId !== THIRD_PARTY_CODEX && agentCatalogRowInitiallyExpanded(row)
+        ])
       )
     })
   }
@@ -63,7 +77,7 @@ export function AgentDetectionCatalog({
       }
       let before: HTMLElement | null = null
       for (const agent of agents.toReversed()) {
-        const host = hosts.get(agent.id)
+        const host = hosts.get(agent.agentId)
         if (!host) {
           continue
         }
@@ -164,17 +178,17 @@ export function AgentDetectionCatalog({
           </SettingsGroup>
         ))}
         {/* A stable portal target preserves drafts and pending writes when a row changes cards. */}
-        {rows.map(({ agent, row }) => (
+        {rows.map((row) => (
           <AgentCatalogRowHost
-            key={agent.id}
+            key={row.agentId}
             registry={hosts}
             row={{
               ...row,
-              expanded: expandedByAgent[agent.id] ?? false,
+              expanded: expandedByAgent[row.agentId] ?? false,
               onExpandedChange: (expanded) =>
                 setExpandedByAgent((previous) => ({
                   ...previous,
-                  [agent.id]: expanded
+                  [row.agentId]: expanded
                 }))
             }}
           />

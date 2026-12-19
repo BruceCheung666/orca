@@ -55,6 +55,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     transportEnabled = true
   } = args
+  const scope = { sessionId, target }
   const held = EMPTY_HELD_MESSAGES
   const {
     state,
@@ -73,8 +74,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     providerVisible,
     readVisible
   } = useStructuredAgentSessionTransport({
-    sessionId,
-    target,
+    ...scope,
     isVisible: args.isVisible,
     enabled: transportEnabled,
     readable: held.readable,
@@ -89,8 +89,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const options = useStructuredAgentSessionOptions({
     agent,
     codexProfileId: args.codexProfileId,
-    sessionId,
-    target,
+    ...scope,
     transportEnabled,
     isVisible: args.isVisible,
     providerVisible,
@@ -128,9 +127,9 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     prompts
   }
   const sends = useStructuredAgentSessionSends({
-    sessionId,
-    target,
+    ...scope,
     activeAgent: agent,
+    codexProfileId: args.codexProfileId,
     // Never held for an in-doubt rewind: the host recovers it on the next send.
     fence: transportState.fence,
     cursor: state.cursor,
@@ -216,6 +215,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     hasPendingPrompt: prompts.length > 0,
     isWorking,
     chatAgent: agent,
+    codexProfileId: args.codexProfileId,
     steerInterrupts: options.sessionSupport.steerInterrupts,
     stopping: stopControl.stopping,
     transcriptShown: messages.length > 0,

@@ -1,3 +1,4 @@
+import { isCodexProfileId } from '../../../../../shared/agent-accounts/codex/codex-profiles'
 // Use IndexedDB so drafts do not compete with settings for localStorage quota.
 
 import type { JSONContent } from '@tiptap/react'
@@ -161,9 +162,17 @@ function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection
   if (!isRecord(value) || !isStructuredAgentId(value.agent)) {
     return undefined
   }
+  const { codexProfileId } = value
+  if (
+    codexProfileId !== undefined &&
+    (value.agent !== 'codex' || (codexProfileId !== null && !isCodexProfileId(codexProfileId)))
+  ) {
+    return undefined
+  }
   const options = parseStringRecord(value.options)
   return {
     agent: value.agent,
+    ...(codexProfileId !== undefined ? { codexProfileId } : {}),
     ...(options ? { options } : {}),
     ...(typeof value.permissionMode === 'string' ? { permissionMode: value.permissionMode } : {}),
     ...(typeof value.modelLabel === 'string' ? { modelLabel: value.modelLabel } : {}),

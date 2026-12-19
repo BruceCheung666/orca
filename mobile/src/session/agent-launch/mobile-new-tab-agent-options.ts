@@ -1,8 +1,10 @@
 import {
   codexProfileModels,
   isCodexProfileId,
+  THIRD_PARTY_CODEX,
   validCodexModel
 } from '../../../../src/shared/agent-accounts/codex/codex-profiles'
+import { mobileTuiAgentLabel } from '../../agents/mobile-tui-agents'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { listedAgentIds } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-listing'
 import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
@@ -30,9 +32,11 @@ export type MobileNewTabAgentOption = {
 
 export function withCodexProfileChoices(
   options: MobileNewTabAgentOption[],
-  settings: unknown
+  settings: unknown,
+  codexDetected: boolean
 ): MobileNewTabAgentOption[] {
   if (
+    !codexDetected ||
     !settings ||
     typeof settings !== 'object' ||
     !('codexProfileChoices' in settings) ||
@@ -40,46 +44,37 @@ export function withCodexProfileChoices(
   ) {
     return options
   }
+  const profiles: MobileNewTabAgentOption[] = []
   const choices: unknown[] = settings.codexProfileChoices
-  return options.flatMap((option) =>
-    option.agent !== 'codex'
-      ? [option]
-      : [
-          option,
-          ...choices.flatMap((choice) => {
-            if (
-              !choice ||
-              typeof choice !== 'object' ||
-              !('id' in choice) ||
-              !isCodexProfileId(choice.id) ||
-              !('name' in choice) ||
-              typeof choice.name !== 'string' ||
-              !choice.name.trim()
-            ) {
-              return []
-            }
-            const model =
-              'model' in choice && validCodexModel(choice.model) ? choice.model : undefined
-            const models =
-              'models' in choice && Array.isArray(choice.models)
-                ? choice.models.filter(validCodexModel)
-                : undefined
-            return [
-              {
-                ...option,
-                codexProfileId: choice.id,
-                ...(model
-                  ? {
-                      codexProfileModel: model,
-                      codexProfileModels: codexProfileModels({ model, models })
-                    }
-                  : {}),
-                label: `${option.label} · ${choice.name}`
-              }
-            ]
-          })
-        ]
-  )
+  for (const choice of choices) {
+    if (
+      !choice ||
+      typeof choice !== 'object' ||
+      !('id' in choice) ||
+      !isCodexProfileId(choice.id) ||
+      !('name' in choice) ||
+      typeof choice.name !== 'string' ||
+      !choice.name.trim()
+    ) {
+      continue
+    }
+    const model = 'model' in choice && validCodexModel(choice.model) ? choice.model : undefined
+    const models =
+      'models' in choice && Array.isArray(choice.models)
+        ? choice.models.filter(validCodexModel)
+        : undefined
+    profiles.push({
+      agent: 'codex',
+      codexProfileId: choice.id,
+      ...(model
+        ? { codexProfileModel: model, codexProfileModels: codexProfileModels({ model, models }) }
+        : {}),
+      label: `${mobileTuiAgentLabel(THIRD_PARTY_CODEX)} · ${choice.name}`
+    })
+  }
+  const index = options.findIndex((option) => option.agent === 'codex')
+  const insertAt = index === -1 ? options.length : index + 1
+  return [...options.slice(0, insertAt), ...profiles, ...options.slice(insertAt)]
 }
 
 export function orderMobileNewTabAgents(

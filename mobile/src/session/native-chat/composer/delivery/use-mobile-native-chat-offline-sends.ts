@@ -1,3 +1,4 @@
+import { sendableTargetSelection } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
@@ -137,11 +138,7 @@ export function useMobileNativeChatOfflineQueue(args: {
         ? own.targetSelection
         : (intent?.targetSelection ??
           readTargetSelection?.() ??
-          (draftTarget && {
-            agent: draftTarget.agent,
-            ...(draftTarget.options && { options: draftTarget.options }),
-            ...(draftTarget.permissionMode && { permissionMode: draftTarget.permissionMode })
-          }))
+          (draftTarget && sendableTargetSelection(draftTarget)))
       queueMobileNativeChatOfflineSend(scope, {
         text,
         ...(intent?.alternate ? { alternate: true } : {}),

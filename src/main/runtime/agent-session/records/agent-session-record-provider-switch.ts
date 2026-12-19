@@ -1,3 +1,4 @@
+import { targetsSessionAgent } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import {
@@ -93,7 +94,7 @@ export function commitAgentSessionProviderSwitch(
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
   const keptStaged =
-    previousStaged && previousStaged.agent !== commit.provider
+    previousStaged && !targetsSessionAgent(previousStaged, commit)
       ? { stagedTargetSelection: previousStaged }
       : {}
   const cleanOptions =
@@ -165,7 +166,7 @@ export type AgentSessionProviderSwitchCommand =
   | {
       kind: 'staged-target-selection'
       targetSelection: StructuredAgentSessionTargetSelection | null
-      onlyIfAgent?: StructuredAgentId
+      onlyIfTarget?: StructuredAgentSessionTargetSelection
       now: number
     }
 
@@ -182,24 +183,21 @@ export function applyAgentSessionProviderSwitchCommand(
       ? clearAgentSessionProviderHandoff(record, command.now)
       : record
   }
-  return setAgentSessionStagedTargetSelection(
-    record,
-    command.targetSelection,
-    command.now,
-    command.onlyIfAgent
-  )
-}
-
-export function setAgentSessionStagedTargetSelection(
-  record: AgentSessionRecord,
-  targetSelection: StructuredAgentSessionTargetSelection | null,
-  now: number,
-  onlyIfAgent?: StructuredAgentId
-): AgentSessionRecord {
-  if (onlyIfAgent !== undefined && record.stagedTargetSelection?.agent !== onlyIfAgent) {
+  if (
+    command.onlyIfTarget &&
+    !structuredTargetSelectionsEqual(record.stagedTargetSelection, command.onlyIfTarget)
+  ) {
     return record
   }
-  if (targetSelection === null || targetSelection.agent === record.provider) {
+  return setAgentSessionStagedTargetSelection(record, command.targetSelection, command.now)
+}
+
+function setAgentSessionStagedTargetSelection(
+  record: AgentSessionRecord,
+  targetSelection: StructuredAgentSessionTargetSelection | null,
+  now: number
+): AgentSessionRecord {
+  if (targetSelection === null || targetsSessionAgent(targetSelection, record)) {
     if (!record.stagedTargetSelection) {
       return record
     }

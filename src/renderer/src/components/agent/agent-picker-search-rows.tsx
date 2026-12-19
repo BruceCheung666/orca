@@ -1,3 +1,4 @@
+import { THIRD_PARTY_CODEX } from '../../../../shared/agent-accounts/codex/codex-profiles'
 import { useEffect, type ReactNode, type Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
@@ -16,7 +17,10 @@ import {
   type AgentPickerSetup
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import {
+  agentPickerEntryKey,
+  type AgentPickerEntry
+} from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
 export type AgentPickerChoice = {
@@ -40,7 +44,7 @@ const choiceCheck = (checked: boolean | undefined) =>
 export type AgentLaunchSetupSearch = {
   entries: readonly AgentPickerEntry[]
   /** The agent and model the form holds now, checked among the results. */
-  current?: { agent: AgentPickerEntry['agent']; model?: string }
+  current?: { agent: string; model?: string }
   /** `close` when Enter picked it. */
   onPick: (setup: AgentPickerSetup, close: boolean) => void
   /** An agent named by the search; `close` when Enter picked it. */
@@ -74,7 +78,8 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
     : []
   const resultStart = results.find(
     (setup) =>
-      setup.entry.agent === search?.current?.agent && setup.model.id === search.current.model
+      agentPickerEntryKey(setup.entry) === search?.current?.agent &&
+      setup.model.id === search.current.model
   )
   const startKey = !agentResults.length && resultStart ? setupRowKey(resultStart) : undefined
   return { searching, results, agentResults, choices, choiceResults, startKey }
@@ -86,7 +91,7 @@ export function useReportAgentSearchMatches(
   agentResults: readonly AgentPickerEntry[],
   onMatches: ((agents: readonly string[]) => void) | undefined
 ) {
-  const agents = [...results.map((setup) => setup.entry), ...agentResults].map((e) => e.agent)
+  const agents = [...results.map((setup) => setup.entry), ...agentResults].map(agentPickerEntryKey)
   const key = [...new Set(agents)].join(' ')
   useEffect(() => onMatches?.(key ? key.split(' ') : []), [key, onMatches])
 }
@@ -104,7 +109,7 @@ export const choiceMatches = (choice: AgentPickerChoice, query: string) => {
 }
 
 export const setupRowKey = (setup: AgentPickerSetup) =>
-  `${setup.entry.agent}\u0000${setup.model.id}\u0000${setup.choices.options?.effort ?? ''}`
+  `${agentPickerEntryKey(setup.entry)}\u0000${setup.model.id}\u0000${setup.choices.options?.effort ?? ''}`
 
 /** A search over every agent: named agents, then models and levels, then matching choices. */
 export function AgentPickerSearchResults({
@@ -138,15 +143,19 @@ export function AgentPickerSearchResults({
     <>
       {agents.map((candidate) => (
         <CommandItem
-          key={`agent\u0000${candidate.agent}`}
-          value={`agent\u0000${candidate.agent}`}
+          key={`agent\u0000${agentPickerEntryKey(candidate)}`}
+          value={`agent\u0000${agentPickerEntryKey(candidate)}`}
           selection="palette"
           disabled={disabled}
           // Why: a click keeps focus in the search field when the pick leaves the picker open.
           onMouseDown={(event) => event.preventDefault()}
           onSelect={() => onPickAgent(candidate)}
         >
-          <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
+          <AgentVariantIcon
+            agent={candidate.codexProfileId ? THIRD_PARTY_CODEX : candidate.agent}
+            size={14}
+            className="size-3.5 shrink-0"
+          />
           <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
           {candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
             <span className="text-xs text-muted-foreground">{entrySetupLabel(candidate)}</span>
@@ -155,7 +164,7 @@ export function AgentPickerSearchResults({
       ))}
       {results.map((setup) => {
         const checked =
-          setup.entry.agent === current?.agent &&
+          agentPickerEntryKey(setup.entry) === current?.agent &&
           setup.model.id === current.model &&
           !setup.choices.options?.effort
         const effort = setup.model.efforts.find(
@@ -172,7 +181,11 @@ export function AgentPickerSearchResults({
             onMouseDown={(event) => event.preventDefault()}
             onSelect={() => onPick(setup)}
           >
-            <AgentVariantIcon agent={setup.entry.agent} size={14} className="size-3.5 shrink-0" />
+            <AgentVariantIcon
+              agent={setup.entry.codexProfileId ? THIRD_PARTY_CODEX : setup.entry.agent}
+              size={14}
+              className="size-3.5 shrink-0"
+            />
             <span className="min-w-0 flex-1 truncate">
               {highlight([setup.model.label, effort?.label].filter(Boolean).join(' · '))}
               {details.has(setup) ? (
@@ -231,7 +244,7 @@ function duplicateResultDetails(
   }
   return new Map(
     results
-      .filter((setup) => (counts.get(key(setup)) ?? 0) > 1)
+      .filter((setup) => setup.entry.codexProfileId || (counts.get(key(setup)) ?? 0) > 1)
       .map((setup) => {
         const rawDescription = setup.model.description?.trim()
         const description =
@@ -240,7 +253,12 @@ function duplicateResultDetails(
             : setup.entry.agent === 'grok'
               ? translateGrokBuiltinModelDescription(setup.model.id, rawDescription, t)
               : rawDescription
-        return [setup, description || setup.model.id]
+        return [
+          setup,
+          setup.entry.codexProfileId
+            ? (setup.entry.rows[0]?.codexProfile?.name ?? setup.entry.label)
+            : description || setup.model.id
+        ]
       })
   )
 }

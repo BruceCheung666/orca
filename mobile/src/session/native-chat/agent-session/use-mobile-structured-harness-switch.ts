@@ -1,3 +1,9 @@
+import {
+  agentTarget,
+  agentTargetKey,
+  selectedAgentKey,
+  sendableTargetSelection
+} from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-target'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import type { AgentSessionTargetSelectionResult } from '../../../../../src/shared/agent-session/agent-session-wire'
@@ -36,17 +42,14 @@ const setDraftTarget = (key: string, targetSelection: SavedTarget | undefined): 
       true)
     : false
 }
-const toWire = (p: TargetSelection): TargetSelection => ({
-  agent: p.agent,
-  ...(p.options && { options: p.options }),
-  ...(p.permissionMode && { permissionMode: p.permissionMode })
-})
 const toDraft = (t: TargetSelection, from: string, modelLabel?: string): SavedTarget | undefined =>
-  t.agent === from
+  selectedAgentKey(t) === from
     ? undefined
-    : { ...toWire(t), pickedFromAgent: from, ...(modelLabel && { modelLabel }) }
+    : { ...sendableTargetSelection(t), pickedFromAgent: from, ...(modelLabel && { modelLabel }) }
 const sameModel = (a?: TargetSelection, b?: TargetSelection) =>
-  a?.agent === b?.agent && a?.options?.model === b?.options?.model
+  a?.agent === b?.agent &&
+  a?.codexProfileId === b?.codexProfileId &&
+  a?.options?.model === b?.options?.model
 
 export function useMobileStructuredHarnessSwitch(
   args: Pick<
@@ -61,11 +64,14 @@ export function useMobileStructuredHarnessSwitch(
   > & {
     sessionKey: string
     activeAgent: string | null
+    activeCodexProfileId?: string | null
     stagedTargetSelection: TargetSelection | null | undefined
     mutate: MobileStructuredAgentMutate
   }
 ): MobileStructuredHarnessSwitch {
   const { sessionKey, activeAgent, enabled, connected, hostSupport } = args
+  const activeKey = activeAgent && agentTargetKey(activeAgent, args.activeCodexProfileId)
+  const canSwitchCodexProfiles = hostSupport?.codexProfileSwitch === true
   const hostStaged = args.stagedTargetSelection
   const released = isAgentSessionProviderSwitchReleased()
   const switchProvider = released && enabled && connected && hostSupport?.switchProvider === true
@@ -87,8 +93,7 @@ export function useMobileStructuredHarnessSwitch(
   const hostLabel = sameModel(savedHost, hostStaged ?? undefined)
     ? savedHost?.modelLabel
     : undefined
-  const hostDraft =
-    hostStaged && activeAgent ? toDraft(hostStaged, activeAgent, hostLabel) : undefined
+  const hostDraft = hostStaged && activeKey ? toDraft(hostStaged, activeKey, hostLabel) : undefined
   const saveHost = (s: string, t?: SavedTarget) => {
     lastHostRef.current = t
       ? { scope: s, target: t }
@@ -109,7 +114,7 @@ export function useMobileStructuredHarnessSwitch(
 
   const optValid =
     optimistic?.scopeKey === sessionKey &&
-    optimistic.fromAgent === activeAgent &&
+    optimistic.fromAgent === activeKey &&
     (optimistic.pending ||
       structuredTargetSelectionsEqual(hostStaged ?? undefined, optimistic.baseline ?? undefined))
   if (optimistic !== null && !optValid) {
@@ -120,8 +125,8 @@ export function useMobileStructuredHarnessSwitch(
   useEffect(() => {
     if (watchesDraft && draftKey && picked) {
       const stale =
-        activeAgent !== null &&
-        (picked.agent === activeAgent || picked.pickedFromAgent !== activeAgent)
+        activeKey !== null &&
+        (selectedAgentKey(picked) === activeKey || picked.pickedFromAgent !== activeKey)
       if (
         (stale || (stagedSupported && hostStaged !== undefined && !activeOpt)) &&
         readMobileNativeChatDraftInputs(draftKey).targetSelection === picked
@@ -129,19 +134,31 @@ export function useMobileStructuredHarnessSwitch(
         setDraftTarget(draftKey, undefined)
       }
     }
-  }, [activeAgent, activeOpt, draftKey, hostStaged, picked, stagedSupported, watchesDraft])
+  }, [activeKey, activeOpt, draftKey, hostStaged, picked, stagedSupported, watchesDraft])
 
   const switchTo = useCallback(
     async (
       agent: string,
       options?: Readonly<Record<string, string>>,
       modelLabel?: string,
-      permissionMode?: string
+      permissionMode?: string,
+      codexProfileId?: string | null
     ): Promise<boolean> => {
       const cur = liveRef.current
-      const { activeAgent: from, sessionId: sid, sessionKey: scope, mutate } = cur.args
+      const {
+        activeAgent: running,
+        activeCodexProfileId,
+        sessionId: sid,
+        sessionKey: scope,
+        mutate
+      } = cur.args
+      const from = running && agentTargetKey(running, activeCodexProfileId)
+      const supportsProfiles = cur.args.hostSupport?.codexProfileSwitch === true
+      if (codexProfileId && !supportsProfiles) {
+        return false
+      }
       if (!from || !sid || !cur.switchProvider) {
-        if (agent !== from || !from) {
+        if (agent !== running || !from) {
           return false
         }
         if (lastHostRef.current?.scope === scope) {
@@ -153,8 +170,10 @@ export function useMobileStructuredHarnessSwitch(
         }
         return true
       }
+      const profile =
+        codexProfileId === undefined && agent === running ? activeCodexProfileId : codexProfileId
       const req: TargetSelection = {
-        agent,
+        ...agentTarget(agent, supportsProfiles ? (profile ?? null) : undefined),
         ...(options && { options }),
         ...(permissionMode && { permissionMode })
       }
@@ -168,7 +187,7 @@ export function useMobileStructuredHarnessSwitch(
       const res = await mutate<AgentSessionTargetSelectionResult>(
         m,
         m,
-        { targetSelection: next ? toWire(next) : null },
+        { targetSelection: next ? sendableTargetSelection(next) : null },
         () => seqRef.current === seq && liveRef.current.args.sessionKey === scope
       )
       if (seqRef.current !== seq || liveRef.current.args.sessionKey !== scope) {
@@ -207,7 +226,10 @@ export function useMobileStructuredHarnessSwitch(
   )
 
   const validDraft =
-    activeAgent && picked?.agent !== activeAgent && picked?.pickedFromAgent === activeAgent
+    activeKey &&
+    picked &&
+    selectedAgentKey(picked) !== activeKey &&
+    picked.pickedFromAgent === activeKey
       ? picked
       : undefined
   const cur = !activeAgent
@@ -225,9 +247,11 @@ export function useMobileStructuredHarnessSwitch(
   const o = cur?.options
   return {
     activeAgent,
+    activeCodexProfileId: args.activeCodexProfileId,
+    canSwitchCodexProfiles,
     pendingSwitch: cur
       ? {
-          agent: cur.agent,
+          ...agentTarget(cur.agent, cur.codexProfileId),
           ...(o?.model && { model: o.model }),
           ...(o?.effort && { effort: o.effort }),
           ...(o?.fastMode && { fastMode: o.fastMode }),
@@ -240,9 +264,13 @@ export function useMobileStructuredHarnessSwitch(
     switching: switchProvider && activeOpt?.pending === true,
     ...(switchProvider &&
       activeAgent &&
-      hostKnown && { targetSelection: cur ? toWire(cur) : { agent: activeAgent } }),
+      hostKnown && {
+        targetSelection: cur
+          ? sendableTargetSelection(cur)
+          : agentTarget(activeAgent, canSwitchCodexProfiles ? args.activeCodexProfileId : undefined)
+      }),
     ...(cur && {
-      pickedTargetSelection: toWire(cur),
+      pickedTargetSelection: sendableTargetSelection(cur),
       ...(cur.modelLabel && { targetModelLabel: cur.modelLabel })
     }),
     unavailableReason: switchProvider && activeAgent ? null : unavailableReason,

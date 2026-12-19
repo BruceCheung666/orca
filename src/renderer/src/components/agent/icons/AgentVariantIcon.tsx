@@ -1,9 +1,10 @@
+import type { THIRD_PARTY_CODEX } from '../../../../../shared/agent-accounts/codex/codex-profiles'
 import { Users } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
 /** A variant launched through its base agent keeps that agent's logo, marked by a corner badge. */
-const VARIANT_BADGES: Partial<Record<TuiAgent, typeof Users>> = {
+const VARIANT_BADGES: Partial<Record<TuiAgent | typeof THIRD_PARTY_CODEX, typeof Users>> = {
   'claude-agent-teams': Users
 }
 
@@ -12,7 +13,7 @@ export function AgentVariantIcon({
   size = 16,
   className
 }: {
-  agent: TuiAgent
+  agent: TuiAgent | typeof THIRD_PARTY_CODEX
   size?: number
   className?: string
 }): React.JSX.Element {

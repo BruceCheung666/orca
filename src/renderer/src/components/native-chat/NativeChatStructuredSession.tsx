@@ -162,6 +162,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     sessionId: props.sessionId,
     target: props.target,
     activeAgent,
+    activeCodexProfileId: codexProfileId,
     fence: controller.fence,
     stagedTargetSelection: hostExecution.stagedTargetSelection,
     worktreeId: ownerWorktreeId ?? undefined,
@@ -169,8 +170,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     queuedCards: submits.queuedMessages.cards,
     hidePendingSwitchNotice: hidePreWorkSwitchUi
   })
-  // Profile chats can edit their options, but never stage a different agent on send.
-  const harnessSwitch = codexProfileId ? null : hostSwitch
+  const harnessSwitch = codexProfileId && !hostSwitch?.canSwitchCodexProfiles ? null : hostSwitch
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
   const surface = useNativeChatSurface({
     tabId: props.tabId,

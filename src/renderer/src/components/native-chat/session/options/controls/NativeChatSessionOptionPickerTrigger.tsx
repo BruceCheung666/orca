@@ -1,3 +1,4 @@
+import { THIRD_PARTY_CODEX } from '../../../../../../../shared/agent-accounts/codex/codex-profiles'
 import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PopoverTrigger } from '@/components/ui/popover'
@@ -58,7 +59,8 @@ export function NativeChatSessionOptionPickerTrigger({
           >
             {/* Why: -mx-0.5 keeps the px-1.5 inset a direct svg child used to give xs buttons. */}
             <span data-composer-label className="-mx-0.5 flex min-w-0 items-center gap-1">
-              {props.agentIcon && isTuiAgent(props.agentIcon) ? (
+              {props.agentIcon &&
+              (isTuiAgent(props.agentIcon) || props.agentIcon === THIRD_PARTY_CODEX) ? (
                 <span
                   data-agent-icon={props.agentIcon}
                   aria-hidden
@@ -79,7 +81,8 @@ export function NativeChatSessionOptionPickerTrigger({
               <span className="grid size-full place-items-center">
                 {!props.compactAgentIcon ? (
                   <SlidersHorizontal className="size-3.5" />
-                ) : isTuiAgent(props.compactAgentIcon) ? (
+                ) : isTuiAgent(props.compactAgentIcon) ||
+                  props.compactAgentIcon === THIRD_PARTY_CODEX ? (
                   <AgentVariantIcon agent={props.compactAgentIcon} size={14} className="size-3.5" />
                 ) : (
                   <AgentTypeIcon

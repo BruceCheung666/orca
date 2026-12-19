@@ -163,6 +163,7 @@ export function hostAgentLaunchSettingsSource(
     disabledTuiAgents: snapshot.disabledTuiAgents,
     agentCmdOverrides: snapshot.agentCmdOverrides,
     codexProfiles: snapshot.codexProfiles,
+    codexProfilesEnabled: snapshot.codexProfilesEnabled,
     ...migrateAgentPermissionChoice(
       {
         agentDefaultArgs: choices?.userArgs ?? permission?.userArgs ?? snapshot.agentDefaultArgs,

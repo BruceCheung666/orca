@@ -1,3 +1,4 @@
+import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { selectedCodexModel } from '../../../../shared/agent-accounts/codex/codex-profiles'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -6,6 +7,7 @@ import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import {
   boundCodexProfileId,
+  codexProfileAccountHome,
   codexProfileHome,
   codexProfileTranscriptId,
   requireCodexProfile
@@ -82,6 +84,9 @@ export async function structuredChatSeed(
   if (id === undefined) {
     return { options: seed }
   }
+  if (!input.resumeFrom) {
+    assertTuiAgentLaunchEnabled('codex', settings, id)
+  }
   const profile = requireCodexProfile(settings, id)
   await codexProfileSecret(profile)
   if (input.resumeFrom && !profile.linked) {
@@ -89,7 +94,7 @@ export async function structuredChatSeed(
   }
   const permission = seed?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
   return {
-    profileHome: { variable: 'CODEX_HOME', path: codexProfileHome(id), codexProfileId: id },
+    profileHome: codexProfileAccountHome(id),
     options: {
       ...(permission ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : {}),
       model: selectedCodexModel(profile, input.codexProfileModel)

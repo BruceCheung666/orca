@@ -84,7 +84,7 @@ export function useStructuredAgentSessionOptionState(args: {
   const readerSnapshot = useSyncExternalStore(reader.subscribe, reader.getSnapshot)
   const { optionState } = readerSnapshot
   const authority = structuredSessionSelectionAuthority(target)
-  const controller = structuredSessionSelectionController(target, sessionId, agent)
+  const controller = structuredSessionSelectionController(target, sessionId, agent, codexProfileId)
   const hostKey = structuredAgentSessionHostKey(target)
   const owner = useMemo(
     () => [agent, sessionId, hostKey, identity, controller],

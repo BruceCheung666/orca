@@ -49,7 +49,9 @@ export async function agentSettingsMutationTarget(
   owner: AgentLaunchSettingsOwner,
   type: AgentLaunchSettingsMutation['type']
 ) {
-  return type === 'save-codex-profile' || type === 'remove-codex-profile'
+  return type === 'codex-profiles-availability' ||
+    type === 'save-codex-profile' ||
+    type === 'remove-codex-profile'
     ? codexProfileHostProof(owner)
     : { expectedEnvironmentPairingRevision: owner.pairingRevision }
 }
