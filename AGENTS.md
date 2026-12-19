@@ -26,6 +26,14 @@ CI runs everything on every push, and this machine is shared with other agents. 
 
 Official tags can come from separate release branches. Import one snapshot per adopted version with the previous snapshot as its sole parent. This lets Git detect patches removed between releases. Never merge `upstream/main` or a raw upstream tag directly into OrcaX.
 
+Start on a clean `main` and run `pnpm sync:orca 1.4.315` with the desired stable version. The optional leading `v` is accepted. The [sync script](config/scripts/release/fork/sync-orca.mjs) fetches the release, creates a snapshot, merges on `sync/orca-<tag>` and fast-forwards both local branches together. It preserves the OrcaX package version. Use `npm run sync:orca -- 1.4.315` if the pnpm launcher is unavailable.
+
+- On conflict, resolve and stage only the affected paths, then repeat the command on the same sync branch. To cancel a pending merge, use `git merge --abort` and return to `main`.
+- Review `git diff origin/main main` and `git diff vendor/orca main`. Verify affected migrations, plugins, remote hosts and mobile clients. Update plugin compatibility only after verifying support.
+- Keep the result local by default. Only when explicitly asked to push, run `pnpm sync:orca 1.4.315 --push` with the same version. It reuses the merge, runs `pnpm check:changed` and pushes both branches atomically. Do not run the check separately or push upstream tags. See the [release guide](.github/FORK_RELEASE.md) for recovery.
+
+### Manual sync and baseline reconciliation
+
 Start with a clean worktree and current `main` and `vendor/orca` from `origin`. Run `git merge-base --is-ancestor vendor/orca main`. If it fails, first reconcile the release already integrated into `main` in a separate sync. If that release is unclear, report the mismatch and leave both branches untouched.
 
 Set `tag` to the selected official stable tag including the leading `v`. Use the separate namespace below to avoid collisions with OrcaX tags. Verify the source SHA and review the changes. Stop on any failed step.
