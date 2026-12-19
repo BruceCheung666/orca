@@ -11,6 +11,44 @@ CI runs everything on every push, and this machine is shared with other agents. 
 - If a check fails, fix the cause before re-running. If it fails twice, stop and report.
 - **Never run raw `tsc`** (`tsc`, `npx tsc`, `node_modules/.bin/tsc`, `pnpm exec tsc`). Use `pnpm tc:node|tc:web|tc:cli` (or `node config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=...` when avoiding `pnpm`), which runs `tsrs` locally and falls back to `bun`.
 
+# OrcaX branches and upstream sync
+
+- `origin` is `BruceCheung666/OrcaX`. Start `feat/*` and `fix/*` from `main` and merge them back there. Reserve `release/*` for maintaining older OrcaX releases.
+- `upstream` is the read-only source for Orca. If missing, run `git remote add --no-tags -t main upstream https://github.com/stablyai/orca.git`. Refresh `upstream/main` with `git fetch upstream`. Keep upstream tags out of `refs/tags/*` and never push them to `origin`.
+- `vendor/orca` tracks `origin/vendor/orca`. Its tree must match the last adopted Orca release exactly. On a fresh clone, create it with `git branch --track vendor/orca origin/vendor/orca`. Keep all OrcaX changes on product branches.
+
+## Fixes for Orca
+
+- **Contribute upstream** from a fresh `upstream/main`. Create a descriptive `upstream/fix-<slug>` branch, for example `git switch --no-track -c upstream/fix-terminal-focus upstream/main`, or use a separate worktree. Check `git diff upstream/main...HEAD` for unrelated OrcaX changes. Push the branch to `origin` and target `stablyai/orca:main` in the PR.
+- **Backport a fix** with `git cherry-pick -x <sha>` on a `fix/*` branch from `main`. If conflicts arise, preserve OrcaX behavior and keep the source SHA in the resolved commit message. Leave `vendor/orca` unchanged and revisit the patch at the next upgrade.
+
+## Adopting an Orca release
+
+Official tags can come from separate release branches. Import one snapshot per adopted version with the previous snapshot as its sole parent. This lets Git detect patches removed between releases. Never merge `upstream/main` or a raw upstream tag directly into OrcaX.
+
+Start with a clean worktree and current `main` and `vendor/orca` from `origin`. Run `git merge-base --is-ancestor vendor/orca main`. If it fails, first reconcile the release already integrated into `main` in a separate sync. If that release is unclear, report the mismatch and leave both branches untouched.
+
+Set `tag` to the selected official stable tag including the leading `v`. Use the separate namespace below to avoid collisions with OrcaX tags. Verify the source SHA and review the changes. Stop on any failed step.
+
+```sh
+git fetch --no-tags upstream "refs/tags/${tag}:refs/upstream/orca/${tag}"
+sha=$(git rev-parse --verify "refs/upstream/orca/${tag}^{commit}")
+git diff --stat vendor/orca "$sha"
+snapshot=$(git commit-tree "${sha}^{tree}" -p vendor/orca -m "vendor(orca): $tag" -m "Upstream-Commit: $sha")
+git branch "import/orca-$tag" "$snapshot"
+git diff --exit-code "$sha" "import/orca-$tag"
+git switch -c "sync/orca-$tag" main
+```
+
+Choose one merge on the temporary `sync/orca-$tag` branch.
+
+- **For a new release**, run `git merge --no-ff --no-commit "import/orca-$tag"`. Resolve conflicts and commit. Preserve OrcaX identity, service choices, update channels and `package.json.version`. Change `ORCA_PLUGIN_COMPATIBILITY_VERSION` only for verified plugin support ([release guide](.github/FORK_RELEASE.md)).
+- **For baseline reconciliation only**, confirm the exact release is already integrated. Record its snapshot as a parent with `git merge-base --is-ancestor "$sha" main && git merge --no-ff -s ours "import/orca-$tag"`. Require `git diff --exit-code main HEAD` to show no changes. Never use this strategy to adopt new code.
+
+Review `git diff --stat main HEAD` for upgrade changes and `git diff --stat "import/orca-$tag" HEAD` for remaining customizations. Verify affected migrations, plugins, remote hosts and mobile clients. If abandoning the upgrade, leave both long-lived branches unchanged.
+
+Merge the validated `sync/*` branch into `main` preserving the merge commit. Never squash or rebase an upgrade. Once `git merge-base --is-ancestor "import/orca-$tag" main` succeeds, switch to `vendor/orca` and run `git merge --ff-only "import/orca-$tag"`. Keep both long-lived branches in sync with `origin`.
+
 # Repo Rules
 
 - **Tests are the exception.** Prove a change by running it (app via CDP screenshot, CLI, script), not by committing a test. Commit one only for logic where a silent regression is costly: parsers/codecs/round-trips, security boundaries (escaping, path traversal, auth, crypto), persistence/migrations/data loss, concurrency or state-machine invariants, cross-platform paths. It must call real code with minimal mocks, hardcode its expectations, and fail if the fix is reverted; prefer one invariant over many examples. Never test UI behavior ("button does X"), wiring/IPC glue, mock calls, copy, constants, or timing. Critical user flows belong in the golden E2E journeys (`tests/e2e/golden-journeys`), not unit tests. Delete low-value tests you touch instead of updating them. Perf contracts: `*.performance.test.*` only ([rules](./docs/agents-md-refs/test-antipatterns.md#perf-contracts)); more in [anti-patterns](./docs/agents-md-refs/test-antipatterns.md).
