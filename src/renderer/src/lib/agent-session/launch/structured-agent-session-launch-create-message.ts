@@ -131,6 +131,7 @@ function structuredLaunchCreateOptions(
   const requested = structuredLaunchRequestedOptions({ ...state.selection, held: overlay })
   const firstFrame = firstFrameOptionState(intent.agent, intent.target, {
     newLaunch: !intent.params.resumeFrom,
+    codexProfileId: intent.params.codexProfileId,
     worktree: intent.params.worktree,
     seedsModel: intent.seedOptions?.model !== undefined
   })

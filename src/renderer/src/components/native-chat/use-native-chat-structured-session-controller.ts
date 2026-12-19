@@ -20,6 +20,10 @@ export function useNativeChatStructuredSessionController(
   // The host's own word on whether the provider child has answered startup yet.
   const hostExecution = useStructuredAgentSessionHostExecution(props.sessionId, props.target)
   const activeAgent = hostExecution.agent ?? props.agent
+  const codexProfileId =
+    hostExecution.codexProfileId === undefined
+      ? provisionalLaunch.codexProfileId
+      : hostExecution.codexProfileId
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   const paneKey = chatPaneKey(props.sessionId)
   const isBotChat =
@@ -34,6 +38,7 @@ export function useNativeChatStructuredSessionController(
   const { rewindHost, focusComposer } = useNativeChatRewindHost(activeProps, composerRef)
   const controller = useStructuredAgentSession({
     ...activeProps,
+    codexProfileId,
     // Why: Stop and a queued card's Edit give text back to the conversation's draft, as the composer keeps it.
     composerScopeKey: structuredAgentSessionDraftScopeKey(props.sessionId),
     queueFollowUps,
@@ -46,5 +51,13 @@ export function useNativeChatStructuredSessionController(
     transportEnabled: provisionalLaunch.transportEnabled,
     ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})
   })
-  return { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller }
+  return {
+    hostExecution,
+    codexProfileId,
+    paneKey,
+    composerRef,
+    questionAnswerInputRef,
+    focusComposer,
+    controller
+  }
 }

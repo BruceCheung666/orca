@@ -3,6 +3,10 @@ import { agentPickerModels } from '../../../../../shared/agent-launch/picker/age
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { codexProfileModels } from '../../../../../shared/agent-accounts/codex/codex-profiles'
 import {
+  codexProfileModelOptions,
+  enrichCodexProfileCatalog
+} from '../../../../../shared/agent-accounts/codex/codex-profile-models'
+import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSub,
@@ -35,13 +39,15 @@ export function codexProfileMenuRows(model?: NewTabAgentMenuModel, query = ''): 
   }
   const tokens = query.trim().toLowerCase().split(/\s+/)
   return model.codexProfiles.flatMap((profile) => {
-    const { id, name } = profile
+    const { id, name, modelCapabilities } = profile
     const models = codexProfileModels(profile)
     const match = models.find((entry) => {
       const label = ['codex', name, entry].join(' ').toLowerCase()
       return tokens.every((token) => label.includes(token))
     })
-    return match ? [{ ...codex, codexProfile: { id, name, model: match, models } }] : []
+    return match
+      ? [{ ...codex, codexProfile: { id, name, model: match, models, modelCapabilities } }]
+      : []
   })
 }
 
@@ -154,7 +160,6 @@ export function CodexProfileMenuRows({
 
 export function codexProfileEntry(entry: AgentPickerEntry, row: ProfileRow): AgentPickerEntry {
   const profile = row.codexProfile
-  const known = new Map(agentPickerModels(entry, 'chat').map((model) => [model.id, model]))
   return {
     ...entry,
     label: rowLabel(row),
@@ -167,14 +172,14 @@ export function codexProfileEntry(entry: AgentPickerEntry, row: ProfileRow): Age
     structuredDefaultsUnread: false,
     catalogRead: 'settled',
     coherentCatalog: true,
-    catalog: {
-      origin: 'probe',
-      fetchedAt: entry.catalog.origin === 'unknown' ? 0 : entry.catalog.fetchedAt,
-      listingNamesConfiguredModel: true,
-      models: codexProfileModels(profile).map((id) => ({
-        ...(known.get(id) ?? { id, label: id, efforts: [] }),
-        isDefault: id === profile.model
-      }))
-    }
+    catalog: enrichCodexProfileCatalog(
+      {
+        origin: 'probe',
+        fetchedAt: entry.catalog.origin === 'unknown' ? 0 : entry.catalog.fetchedAt,
+        listingNamesConfiguredModel: true,
+        models: codexProfileModelOptions(profile)
+      },
+      agentPickerModels(entry, 'chat')
+    )
   }
 }

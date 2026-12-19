@@ -9,12 +9,18 @@ import { readHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalo
 export function firstFrameOptionState(
   agent: AgentType,
   target: RuntimeClientTarget,
-  launch: { newLaunch: boolean; worktree?: string; seedsModel: boolean }
+  launch: {
+    newLaunch: boolean
+    worktree?: string
+    seedsModel: boolean
+    codexProfileId?: string | null
+  }
 ): StructuredAgentSessionOptionState {
+  const seed = structuredAgentSessionSeedCatalog(agent)
   return structuredAgentSessionFirstFrameOptionState(
     agent,
-    structuredAgentSessionSeedCatalog(agent),
-    readHostModelCatalogSnapshot(target, agent, launch),
+    launch.codexProfileId ? { ...seed, models: [] } : seed,
+    launch.codexProfileId ? undefined : readHostModelCatalogSnapshot(target, agent, launch),
     launch
   )
 }

@@ -40,4 +40,4 @@ export type CodexProfileToolFailure = {
 export type CodexProfileToolResult =
   | CodexProfileToolFailure
   | { profile: CodexProfile; path: string }
-  | { models: string[] }
+  | { models: string[]; modelCapabilities?: CodexProfile['modelCapabilities'] }

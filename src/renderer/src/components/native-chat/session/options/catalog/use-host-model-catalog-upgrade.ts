@@ -36,12 +36,14 @@ import {
 } from '../../../../../../../shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { usesModelSpecificAcpEfforts } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { useCodexProfileCatalog } from './use-codex-profile-catalog'
 
 const subscribeToNothing = (): (() => void) => () => {}
 
 /** Warm visible chats from the host catalog and share one listing wait per chat. Recheck held unavailability on agent changes, focus and turn edges. */
 export function useHostModelCatalogUpgrade(args: {
   agent: AgentType
+  codexProfileId?: string | null
   selectedModel?: string
   sessionId: string
   target: RuntimeClientTarget
@@ -71,7 +73,7 @@ export function useHostModelCatalogUpgrade(args: {
   updateOptionState: (
     update: (current: StructuredAgentSessionOptionState) => StructuredAgentSessionOptionState
   ) => void
-}): { unavailable: AgentSessionUnavailable | null; demandModelCatalog: () => void } {
+}) {
   const {
     activeOptionRecordRef,
     agent,
@@ -85,14 +87,9 @@ export function useHostModelCatalogUpgrade(args: {
     updateOptionState,
     worktree
   } = args
-  const receiver = useRef(args.receiveCatalog)
-  const recordsNewChat = useRef(newLaunch && args.hasTurn !== true)
   const recordingWait = useRef<string | null>(null)
-  useEffect(() => {
-    receiver.current = args.receiveCatalog
-    recordsNewChat.current = newLaunch && args.hasTurn !== true
-  }, [args.receiveCatalog, newLaunch, args.hasTurn])
-  const waitKey = `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${sessionId}`
+  const sessionKey = `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${sessionId}`
+  const waitKey = args.codexProfileId ? `${sessionKey}\u0000${args.codexProfileId}` : sessionKey
   // Re-read Antigravity's catalog and drop stale signed-out verdicts on sign-in or auth changes across threads.
   const antigravityCatalogVersion = useSyncExternalStore(
     agent === 'antigravity' && enabled ? subscribeAntigravityChatSignIns : subscribeToNothing,
@@ -131,6 +128,21 @@ export function useHostModelCatalogUpgrade(args: {
       : null
   const [rereads, setRereads] = useState(0)
   const recheck = useCallback(() => setRereads((count) => count + 1), [])
+  const profile = useCodexProfileCatalog({
+    key: args.codexProfileId ? waitKey : null,
+    enabled,
+    target,
+    worktree,
+    revision: `${catalogVersion}:${rereads}`,
+    receive: args.receiveCatalog
+  })
+  const receiver = useRef(profile.accept)
+  const records = newLaunch && !args.codexProfileId && args.hasTurn !== true
+  const recordsNewChat = useRef(records)
+  useEffect(() => {
+    receiver.current = profile.accept
+    recordsNewChat.current = records
+  }, [profile.accept, records])
   // Rechecking a refused Command spawns a login shell, so focus and turn edges leave it to picker opens.
   const said = unavailable !== null && unavailable.reason !== 'agentCommandNotRunnable'
   const turnWhileSaid = said ? (args.turnId ?? null) : null
@@ -279,5 +291,5 @@ export function useHostModelCatalogUpgrade(args: {
     waitKey,
     worktree
   ])
-  return { unavailable, demandModelCatalog: recheck }
+  return { unavailable, demandModelCatalog: recheck, codexProfileCatalog: profile.catalog }
 }

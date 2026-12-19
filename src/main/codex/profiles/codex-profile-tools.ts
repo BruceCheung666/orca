@@ -2,6 +2,10 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { stringify } from 'smol-toml'
 import {
+  codexProfileCapabilities,
+  type CodexProfileModelCapabilities
+} from '../../../shared/agent-accounts/codex/codex-profile-capabilities'
+import {
   MAX_CODEX_MODELS,
   validCodexModel,
   type CodexProfile
@@ -29,7 +33,7 @@ type ProfileSettings = Partial<Pick<GlobalSettings, 'codexProfiles' | 'codexMana
 
 const MAX_MODEL_BYTES = 256 * 1024
 
-async function listModels(profile: CodexProfile, key: string): Promise<string[]> {
+async function listModels(profile: CodexProfile, key: string) {
   const target = `${profile.baseUrl}/models`
   const response = await fetch(target, {
     method: 'GET',
@@ -67,10 +71,15 @@ async function listModels(profile: CodexProfile, key: string): Promise<string[]>
     throw new CodexDirectoryError('models')
   }
   const models = new Set<string>()
+  const modelCapabilities: CodexProfileModelCapabilities[] = []
   for (const row of body.data) {
     const id: unknown = row?.id
-    if (validCodexModel(id) && !id.includes(key)) {
+    if (validCodexModel(id) && !id.includes(key) && !models.has(id)) {
       models.add(id)
+      const capabilities = codexProfileCapabilities(id, row)
+      if (capabilities) {
+        modelCapabilities.push(capabilities)
+      }
     }
     if (models.size === MAX_CODEX_MODELS) {
       break
@@ -79,7 +88,7 @@ async function listModels(profile: CodexProfile, key: string): Promise<string[]>
   if (!models.size) {
     throw new CodexDirectoryError('models')
   }
-  return [...models]
+  return { models: [...models], ...(modelCapabilities.length ? { modelCapabilities } : {}) }
 }
 
 async function createDirectory(
@@ -135,7 +144,7 @@ export async function codexProfileTool(
       }
       const key = await codexProfileSecret(profile)
       assertCodexProfileCurrent(profile, getSettings().codexProfiles)
-      return { models: await listModels(profile, key) }
+      return await listModels(profile, key)
     }
     const path =
       request.action === 'read'

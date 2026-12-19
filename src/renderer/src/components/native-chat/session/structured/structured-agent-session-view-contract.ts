@@ -7,6 +7,7 @@ export type StructuredAgentSessionViewArgs = {
   sessionId: string
   target: RuntimeClientTarget
   agent: AgentType
+  codexProfileId?: string | null
   isVisible: boolean
   /** A room draws its own transcript without the individual chat's message rail. */
   readRailOutline?: boolean

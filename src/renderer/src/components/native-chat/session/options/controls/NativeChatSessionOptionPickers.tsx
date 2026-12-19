@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,7 +22,12 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
-import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
+import {
+  runSessionOptionSurfaceCall,
+  withPendingValue,
+  NO_PENDING_PICKS,
+  type PendingPick
+} from './native-chat-session-option-surface-call'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
 import { NativeChatSessionOptionRows } from './NativeChatSessionOptionRows'
@@ -30,6 +35,7 @@ import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWrit
 import { NativeChatSessionOptionPickerTrigger } from './NativeChatSessionOptionPickerTrigger'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatHarnessSwitcherPopover } from './NativeChatHarnessSwitcherPopover'
+import { codexProfilePicker } from './codex-profile-picker'
 import {
   harnessSwitchOptionsLabel,
   sessionOptionTriggerCopy
@@ -53,37 +59,8 @@ export type NativeChatSessionOptionPickersProps = {
   defaultOpen?: boolean
 }
 
-/** A descriptor write in flight; its value shows until it settles. */
-type PendingPick = { id: string; value?: SessionOptionValue }
-const NO_PENDING_PICKS: ReadonlyMap<string, PendingPick> = new Map()
-
-// Show pending picks in place while open; refusal restores the host snapshot.
-function withPendingValue(
-  descriptor: SessionOptionDescriptor,
-  pending: PendingPick | null
-): SessionOptionDescriptor {
-  if (pending?.id !== descriptor.id) {
-    return descriptor
-  }
-  const { kind } = descriptor
-  if (kind.type === 'select' && typeof pending.value === 'string') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  if (kind.type === 'boolean' && typeof pending.value === 'boolean') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
-  }
-  return descriptor
-}
-
 function SessionOptionPopover(props: {
+  codexProfileCatalog?: SessionOptionsSurface['codexProfileCatalog']
   demandModelCatalog?: () => void
   checkCliUpdate?: () => void
   cliUpdate?: SessionOptionsCliUpdate
@@ -102,16 +79,25 @@ function SessionOptionPopover(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { model, options, pendingIds, demandModelCatalog, checkCliUpdate } = props
-  // Until released, the pill and picker stay as they were before switching: no agent icon or tabs.
-  const harnessSwitch = isAgentSessionProviderSwitchReleased() ? props.harnessSwitch : null
-  const canOpen =
-    Boolean(harnessSwitch) ||
-    [model, ...options].some(
-      (descriptor) =>
-        descriptor.settable &&
-        !pendingIds.has(descriptor.id) &&
-        (!props.isWorking || descriptor.transport === 'agent-session')
-    )
+  const { codexProfileCatalog } = props
+  const current =
+    model.kind.type === 'select' ? (model.fallbackModel ?? model.kind.currentValue) : undefined
+  const profile = useMemo(
+    () => (codexProfileCatalog ? codexProfilePicker(codexProfileCatalog, current) : null),
+    [codexProfileCatalog, current]
+  )
+  const isProfile = codexProfileCatalog !== undefined
+  const canSwitch = !isProfile && isAgentSessionProviderSwitchReleased()
+  const harnessSwitch = canSwitch ? props.harnessSwitch : profile
+  const canOpen = isProfile
+    ? Boolean(profile && model.settable && !pendingIds.has(model.id))
+    : Boolean(harnessSwitch) ||
+      [model, ...options].some(
+        (descriptor) =>
+          descriptor.settable &&
+          !pendingIds.has(descriptor.id) &&
+          (!props.isWorking || descriptor.transport === 'agent-session')
+      )
   // Why here: this unmounts with the pill, so a picker that went away comes back closed.
   const [open, setOpen] = useState(Boolean(props.defaultOpen))
   const [seenRequest, setSeenRequest] = useState<NativeChatOptionPickerRequest | null>(null)
@@ -145,7 +131,7 @@ function SessionOptionPopover(props: {
   const pendingSwitch = harnessSwitch?.pendingSwitch ?? null
   const queuedSwitch = harnessSwitch?.queuedSwitch ?? null
   const targetSelection = harnessSwitch?.pickedTargetSelection
-  const shownAgent = harnessSwitch ? harnessSwitch.selectedAgent : null
+  const shownAgent = isProfile ? 'codex' : (harnessSwitch?.selectedAgent ?? null)
   const shownAgentLabel = shownAgent ? structuredAgentLabel(shownAgent) : null
   const modelLabel =
     harnessSwitch?.targetModelLabel ??
@@ -222,7 +208,10 @@ function SessionOptionPopover(props: {
   }
 
   return (
-    <Popover open={open} onOpenChange={(next) => setOpen(next && canOpen)}>
+    <Popover
+      open={open && codexProfileCatalog !== null}
+      onOpenChange={(next) => setOpen(next && canOpen)}
+    >
       <NativeChatSessionOptionPickerTrigger
         agentIcon={shownAgent}
         compactAgentIcon={shownAgent ?? props.agent}
@@ -233,7 +222,7 @@ function SessionOptionPopover(props: {
         accessibleName={accessibleName}
         ariaDescription={ariaDescription}
         disabled={!canOpen}
-        disabledReason={harnessSwitch ? null : (modelReason ?? optionsReason)}
+        disabledReason={harnessSwitch?.switchTo ? null : (modelReason ?? optionsReason)}
         dispatched={
           !pendingSwitch &&
           (sessionOptionDispatchUnconfirmed(model) ||
@@ -303,6 +292,7 @@ function SessionOptionPopover(props: {
         {harnessSwitch ? (
           open ? (
             <NativeChatHarnessSwitcherPopover
+              key={profile ? current : undefined}
               harnessSwitch={harnessSwitch}
               model={model}
               options={options}
@@ -396,6 +386,7 @@ function NativeChatSessionOptionPickersInner({
   return (
     <div className="flex min-w-0 items-center text-chat-foreground-faint">
       <SessionOptionPopover
+        codexProfileCatalog={surface.codexProfileCatalog}
         demandModelCatalog={surface.demandModelCatalog}
         checkCliUpdate={surface.checkCliUpdate}
         cliUpdate={surface.cliUpdate}

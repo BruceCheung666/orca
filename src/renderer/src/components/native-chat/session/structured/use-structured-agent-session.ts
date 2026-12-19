@@ -88,6 +88,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const transportState = useStructuredAgentSessionTransportState(state, transportEnabled)
   const options = useStructuredAgentSessionOptions({
     agent,
+    codexProfileId: args.codexProfileId,
     sessionId,
     target,
     transportEnabled,

@@ -21,6 +21,7 @@ import {
 } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { structuredAgentSessionShownSnapshot } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { useHostModelCatalogUpgrade } from '../catalog/use-host-model-catalog-upgrade'
+import { codexProfileOptionView } from '../catalog/codex-profile-option-view'
 import {
   sessionOptionsCliUpdateFromView,
   useNativeChatCliUpdate
@@ -45,7 +46,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const launchSeedOptions = matchingLaunch?.seedOptions
   const optionCatalog = useMemo(() => structuredAgentSessionSeedCatalog(agent), [agent])
   const {
-    optionView,
+    optionView: sessionView,
     takesSendOptions,
     optionState,
     optionStateRef,
@@ -61,7 +62,9 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   } = useStructuredAgentSessionOptionState({
     ...args,
     optionCatalog,
-    identity: `${agent}:${sessionId}`,
+    identity: args.codexProfileId
+      ? JSON.stringify([agent, sessionId, args.codexProfileId])
+      : `${agent}:${sessionId}`,
     fence,
     sessionId,
     target,
@@ -89,23 +92,17 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     interactionReadyRef.current = acceptsPicks
     lockSnapshotRef.current = lockSnapshot
   })
-  const renderedView = optionView(optionState, launchSeedOptions, launch?.explicitOptions)
-  const optionSnapshot = structuredAgentSessionOptionAvailability({
-    controller,
-    view: renderedView,
-    snapshot: lockSnapshot(structuredAgentSessionShownSnapshot(renderedView)),
-    ready: acceptsPicks,
-    providerStarting,
-    isCurrentContext
-  })
-  const modelOption = optionSnapshot.find((row) => row.id === 'model')
+  const view = sessionView(optionState, launchSeedOptions, launch?.explicitOptions)
+  const snapshot = structuredAgentSessionShownSnapshot(view)
+  const modelOption = snapshot.find((row) => row.id === 'model')
   const hostCatalog = useHostModelCatalogUpgrade({
     agent,
+    codexProfileId: args.codexProfileId,
     selectedModel: modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined,
     sessionId,
     target,
     optionCatalog,
-    enabled: args.isVisible,
+    enabled: args.isVisible && (!args.codexProfileId || (transportEnabled && fence !== null)),
     // A resumed conversation may keep its own model, so only a new one runs the listed default.
     newLaunch,
     ...(launch?.worktree ? { worktree: launch.worktree } : {}),
@@ -119,6 +116,23 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     updateOptionState,
     receiveCatalog
   })
+  const { demandModelCatalog, codexProfileCatalog } = hostCatalog
+  const renderedView = codexProfileOptionView(view, codexProfileCatalog)
+  const optionSnapshot = structuredAgentSessionOptionAvailability({
+    controller,
+    view: renderedView,
+    snapshot: lockSnapshot(
+      view === renderedView ? snapshot : structuredAgentSessionShownSnapshot(renderedView)
+    ),
+    ready: acceptsPicks,
+    providerStarting,
+    isCurrentContext
+  })
+  const optionView = useCallback(
+    (...args: Parameters<typeof sessionView>) =>
+      codexProfileOptionView(sessionView(...args), codexProfileCatalog),
+    [sessionView, codexProfileCatalog]
+  )
 
   const readWriteContext = () => {
     const view = optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
@@ -172,9 +186,12 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     },
     [launch?.explicitOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
   )
-  const { demandModelCatalog } = hostCatalog
   // The updated CLI lists the models it was too old for.
-  const cliUpdate = useNativeChatCliUpdate(target, agent, demandModelCatalog)
+  const cliUpdate = useNativeChatCliUpdate(
+    args.codexProfileId ? null : target,
+    agent,
+    demandModelCatalog
+  )
   // Opening the model picker refreshes this agent's CLI update & 5-min model list on demand.
   const checkCliUpdate = useCallback(() => {
     if (isAgentCliUpdateAgent(agent)) {
@@ -188,14 +205,23 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     () => ({
       getSnapshot: () => optionSnapshot,
       demandModelCatalog,
-      checkCliUpdate,
-      ...(surfaceCliUpdate ? { cliUpdate: surfaceCliUpdate } : {}),
+      ...(codexProfileCatalog !== undefined
+        ? { codexProfileCatalog }
+        : { checkCliUpdate, cliUpdate: surfaceCliUpdate }),
       admits: writer.admits,
       setOption,
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
+    [
+      setOption,
+      optionSnapshot,
+      demandModelCatalog,
+      checkCliUpdate,
+      writer,
+      surfaceCliUpdate,
+      codexProfileCatalog
+    ]
   )
 
   const steerInterrupts =

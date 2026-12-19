@@ -26,10 +26,6 @@ import type {
 
 type Source = 'managed' | 'link' | 'create'
 
-function modelIds(value: string): string[] {
-  return [...new Set(value.split(/[\s,，]+/).filter(Boolean))]
-}
-
 export function CodexProfileForm({
   owner,
   editor,
@@ -53,6 +49,7 @@ export function CodexProfileForm({
   const [path, setPath] = useState('')
   const [provider, setProvider] = useState('relay')
   const [modelText, setModelText] = useState(() => codexProfileModels(draft).join(', '))
+  const [modelCapabilities, setModelCapabilities] = useState(draft.modelCapabilities)
   const [attempted, setAttempted] = useState(false)
   const [toolFailure, setToolFailure] = useState<CodexProfileToolFailure | null>(null)
   const [working, setWorking] = useState(!!draft.linked)
@@ -63,18 +60,18 @@ export function CodexProfileForm({
   const busy = pending || working
   const message = toolFailure ? profileErrorMessage(toolFailure, path, t) : false
   const pathError = editor.create && source !== 'managed' && toolFailure?.problem === 'directory'
-  const models = modelIds(modelText)
+  const models = [...new Set(modelText.split(/[\s,，]+/).filter(Boolean))]
   const model = models.includes(draft.model) ? draft.model : (models[0] ?? '')
-  const parsed = parseCodexProfile(
-    { ...draft, model, models },
-    profiles.filter(({ id }) => editor.create || id !== draft.id)
-  )
-  const invalid = attempted && 'problem' in parsed ? parsed.problem : null
   const sameProvider =
     !editor.create &&
     editor.profile.baseUrl === draft.baseUrl &&
     editor.profile.apiKeyEnv === draft.apiKeyEnv &&
     editor.profile.linked?.binding === draft.linked?.binding
+  const parsed = parseCodexProfile(
+    { ...draft, model, models, modelCapabilities: sameProvider ? modelCapabilities : undefined },
+    profiles.filter(({ id }) => editor.create || id !== draft.id)
+  )
+  const invalid = attempted && 'problem' in parsed ? parsed.problem : null
   const linked = source === 'link'
   const canSave = !busy && (!linked || reviewed) && (source !== 'create' || !!path.trim())
   useEffect(() => {
@@ -151,6 +148,7 @@ export function CodexProfileForm({
       return
     }
     const merged = new Set([...models, ...result.models])
+    setModelCapabilities(result.modelCapabilities)
     setModelText([...merged].slice(0, Math.max(MAX_CODEX_MODELS, models.length)).join(', '))
   }
   const submit = async () => {

@@ -78,8 +78,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     props.sessionId,
     getRuntimeTargetHostId(props.target)
   )
-  const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
-    useNativeChatStructuredSessionController(props, provisionalLaunch)
+  const chat = useNativeChatStructuredSessionController(props, provisionalLaunch)
+  const { hostExecution, codexProfileId, paneKey, controller } = chat
+  const { composerRef, questionAnswerInputRef, focusComposer } = chat
   const activeAgent = hostExecution.agent ?? props.agent
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
@@ -157,10 +158,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
   const hidePreWorkSwitchUi = isPreWorkEmptyStructuredChat(historyPhase, viewState, controller)
-  const codexProfileId =
-    hostExecution.codexProfileId === undefined
-      ? provisionalLaunch.codexProfileId
-      : hostExecution.codexProfileId
   const { harnessSwitch: hostSwitch, switchScope } = useBotChatHarnessSwitch(ownerWorktreeId, {
     sessionId: props.sessionId,
     target: props.target,
@@ -172,7 +169,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     queuedCards: submits.queuedMessages.cards,
     hidePendingSwitchNotice: hidePreWorkSwitchUi
   })
-  // The host-wide switcher uses the official account’s catalog. Keep this chat on its own models.
+  // Profile chats can edit their options, but never stage a different agent on send.
   const harnessSwitch = codexProfileId ? null : hostSwitch
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
   const surface = useNativeChatSurface({

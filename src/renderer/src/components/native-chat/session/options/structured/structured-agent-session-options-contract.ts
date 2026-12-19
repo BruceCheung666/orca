@@ -8,6 +8,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 
 export type StructuredAgentSessionOptionsArgs = {
   agent: AgentType
+  codexProfileId?: string | null
   sessionId: string
   target: RuntimeClientTarget
   transportEnabled: boolean

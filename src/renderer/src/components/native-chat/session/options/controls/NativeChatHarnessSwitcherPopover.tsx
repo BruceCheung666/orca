@@ -38,6 +38,7 @@ import {
   resolveModelCliUpdatePrompt
 } from './NativeChatModelCliUpdatePrompt'
 import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
+import type { ProfilePicker } from './codex-profile-picker'
 import {
   buildHarnessSwitcherChatEntries,
   harnessSwitcherValue,
@@ -93,7 +94,7 @@ export function resetClientAppVersionForTests(): void {
 }
 
 type NativeChatHarnessSwitcherPopoverProps = {
-  harnessSwitch: NativeChatHarnessSwitchControl
+  harnessSwitch: NativeChatHarnessSwitchControl | ProfilePicker
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
   pendingIds: ReadonlySet<string>
@@ -175,9 +176,10 @@ function HarnessSwitcherBody({
     [activeAgent, lockReason]
   )
   const live = useMemo(() => [model, ...options], [model, options])
+  const retired = !harnessSwitch.switchTo && harnessSwitch.retired
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =
-    effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
+    !retired && effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
       ? effort.kind.currentValue
       : undefined
   const chatEntries = useMemo(
@@ -221,7 +223,11 @@ function HarnessSwitcherBody({
       retryAgentPickerCatalog(displayedOwnerKey, displayedAgent, true)
     }
   }, [activeAgent, displayedAgent, displayedOwnerKey, onActiveCliUpdated, target])
-  const paneCliUpdateView = useNativeChatCliUpdate(target, displayedAgent, onDisplayedCliUpdated)
+  const paneCliUpdateView = useNativeChatCliUpdate(
+    target,
+    harnessSwitch.switchTo ? displayedAgent : undefined,
+    onDisplayedCliUpdated
+  )
   const displayedCliUpdate = useMemo(() => {
     const resolved = sessionOptionsCliUpdateFromView(paneCliUpdateView)
     return displayedAgent === activeAgent ? (resolved ?? cliUpdate) : resolved
@@ -240,15 +246,17 @@ function HarnessSwitcherBody({
     () => resolveModelCliUpdatePrompt(displayedCliUpdate, listedModelIds, searchQuery),
     [displayedCliUpdate, listedModelIds, searchQuery]
   )
+  const profileModels = harnessSwitch.switchTo ? undefined : harnessSwitch.profileModels
   const value = useMemo(
-    () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
-    [pickedTargetSelection, activeAgent, live]
+    () => harnessSwitcherValue(pickedTargetSelection, activeAgent, retired ? [] : live),
+    [pickedTargetSelection, activeAgent, live, retired]
   )
   // Every pick goes on the draft the next send carries; the running agent's also applies now.
   // The surface (Enter, Use) is ignored: the composer only closes, it never opens anything.
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   // A live write in flight holds further picks, rail ones too, which it would drop.
   const writing = live.some((row) => pendingIds.has(row.id))
+  const locked = harnessSwitch.switching || (!!profileModels && !model.settable)
   const pick: AgentLaunchPickerDropdownPick = (
     agent,
     draft,
@@ -257,12 +265,15 @@ function HarnessSwitcherBody({
     _permissionPicked,
     modelPicked
   ) => {
-    if (writing) {
+    if (writing || locked) {
       return
     }
     onNotePick()
     const chat = draft && { ...draft, surface: 'chat' as const }
     if (agent !== activeAgent) {
+      if (!harnessSwitch.switchTo) {
+        return
+      }
       const choices = chat && entry ? agentLaunchSetupShownChoices(entry, chat) : chat?.choices
       const defaults =
         chat && entry
@@ -296,7 +307,14 @@ function HarnessSwitcherBody({
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
     // Applied once the pick is saved, so a refused one changes nothing.
+    if (profileModels && (!picked?.model || !profileModels.has(picked.model))) {
+      return
+    }
     const writes = liveHarnessPick(picked, live, entry, modelPicked)
+    if (!harnessSwitch.switchTo) {
+      writes.forEach(([row, next]) => onSetOption(row, next))
+      return
+    }
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
       if (saved) {
         writes.forEach(([row, next]) => onSetOption(row, next))
@@ -311,7 +329,7 @@ function HarnessSwitcherBody({
       keptAgent={isTuiAgent(activeAgent) ? activeAgent : undefined}
       value={value}
       draftScope={draftScope}
-      disabled={harnessSwitch.switching}
+      disabled={locked}
       optionWriteInFlight={writing}
       selectAgentOnTab
       browseOnTab
@@ -336,7 +354,9 @@ function HarnessSwitcherBody({
       onClose={close}
       footer={
         <>
-          <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
+          {harnessSwitch.switchTo ? (
+            <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
+          ) : null}
           {lockReason ? (
             <div
               role="status"
@@ -366,6 +386,14 @@ export function NativeChatHarnessSwitcherPopover(
   props: NativeChatHarnessSwitcherPopoverProps
 ): React.JSX.Element {
   const [paneAgent, setPaneAgent] = useState<Agent>()
+  const t = useTranslate()
+  if (!props.harnessSwitch.switchTo && !props.harnessSwitch.profileModels.size) {
+    return (
+      <div role="status" className="p-3 text-sm text-muted-foreground">
+        {t('agentPicker.catalogLoadFailed', 'Could not load {{agent}} models.', { agent: 'Codex' })}
+      </div>
+    )
+  }
   return props.harnessSwitch.entries ? (
     <HarnessSwitcherBody
       {...props}

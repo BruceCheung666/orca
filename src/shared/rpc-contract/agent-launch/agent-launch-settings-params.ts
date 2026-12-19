@@ -61,6 +61,19 @@ export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
             baseUrl: z.string(),
             apiKeyEnv: z.string(),
             models: z.array(z.string()).max(128).optional(),
+            modelCapabilities: z
+              .array(
+                z
+                  .object({
+                    id: z.string().max(128),
+                    efforts: z.array(z.string().max(32)).max(16).optional(),
+                    defaultEffort: z.string().max(32).optional(),
+                    serviceTiers: z.array(z.string().max(32)).max(16).optional()
+                  })
+                  .strict()
+              )
+              .max(128)
+              .optional(),
             linked: z
               .object({
                 provider: z.string(),

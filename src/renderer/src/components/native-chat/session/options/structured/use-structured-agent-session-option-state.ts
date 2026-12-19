@@ -35,6 +35,7 @@ import { firstFrameOptionState } from './structured-agent-session-option-first-f
 /** The picker's option state for one session: seeded, kept across its fences, re-read each turn. */
 export function useStructuredAgentSessionOptionState(args: {
   agent: AgentType
+  codexProfileId?: string | null
   transportEnabled: boolean
   optionCatalog: AgentSessionOptionCatalog | null
   identity: string
@@ -55,6 +56,7 @@ export function useStructuredAgentSessionOptionState(args: {
 }) {
   const {
     agent,
+    codexProfileId,
     fence,
     identity,
     newLaunch,
@@ -73,6 +75,7 @@ export function useStructuredAgentSessionOptionState(args: {
     createStructuredAgentSessionOptionsReadOwner(
       firstFrameOptionState(agent, target, {
         newLaunch,
+        codexProfileId,
         seedsModel,
         ...(worktree ? { worktree } : {})
       })
@@ -147,6 +150,7 @@ export function useStructuredAgentSessionOptionState(args: {
         seed: () =>
           firstFrameOptionState(agent, target, {
             newLaunch,
+            codexProfileId,
             seedsModel,
             ...(worktree ? { worktree } : {})
           }),
@@ -157,7 +161,7 @@ export function useStructuredAgentSessionOptionState(args: {
           optionCatalog !== null,
         optionCatalog,
         newLaunch,
-        coherentCatalog,
+        coherentCatalog: Boolean(codexProfileId) || coherentCatalog,
         authority: () => structuredSessionSelectionAuthority(target),
         isCurrent: () => isCurrentContext() && controller.isCurrent(),
         request: () =>
@@ -174,6 +178,7 @@ export function useStructuredAgentSessionOptionState(args: {
       reader,
       owner,
       agent,
+      codexProfileId,
       sessionId,
       hostKey,
       identity,

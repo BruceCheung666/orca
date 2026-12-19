@@ -1,6 +1,7 @@
 import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { boundCodexProfileId, requireCodexProfile } from '../../profiles/codex-profile-home'
+import { codexProfileModelOptions } from '../../../../shared/agent-accounts/codex/codex-profile-models'
 import {
   codexProfileModels,
   type CodexProfile
@@ -15,20 +16,14 @@ export function codexProfileCatalog(
     return undefined
   }
   const profile = requireCodexProfile({ codexProfiles: resolveProfiles?.() }, profileId)
-  const { model } = profile
+  const { model, modelCapabilities } = profile
   const models = codexProfileModels(profile)
   return {
-    identity: { profileId, model, models },
-    inputStamp: JSON.stringify([profileId, models]),
+    identity: { profileId, model, models, modelCapabilities },
+    inputStamp: JSON.stringify([profileId, models, modelCapabilities]),
     run: async (): Promise<AgentModelCatalogSuccess> => ({
       origin: 'probe',
-      models: models.map((id) => ({
-        id,
-        label: id,
-        isDefault: id === model,
-        efforts: [],
-        effortsKnown: false
-      })),
+      models: codexProfileModelOptions(profile),
       configured: { model },
       complete: true,
       accountKnown: true

@@ -1,4 +1,5 @@
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
+import type { AgentSessionModelCatalogResult } from '../../agent-session/agent-session-model-catalog-wire'
 import type {
   AgentCliChannelLag,
   AgentCliManualUpdate,
@@ -148,6 +149,8 @@ export type SessionOptionsCliUpdate = {
 }
 
 export type SessionOptionsSurface = {
+  /** Profile-bound chats use only these rows, never the host's agent roster. */
+  codexProfileCatalog?: AgentSessionModelCatalogResult | null
   demandModelCatalog?: () => void
   /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
   checkCliUpdate?: () => void

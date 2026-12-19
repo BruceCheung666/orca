@@ -1,3 +1,8 @@
+import {
+  codexProfileCapabilities,
+  type CodexProfileModelCapabilities
+} from './codex-profile-capabilities'
+
 /** Only the reference travels with settings. The execution host supplies its value at spawn. */
 export type CodexProfile = {
   id: string
@@ -5,6 +10,7 @@ export type CodexProfile = {
   baseUrl: string
   model: string
   models?: string[]
+  modelCapabilities?: CodexProfileModelCapabilities[]
   apiKeyEnv: string
   linked?: {
     provider: string
@@ -165,6 +171,18 @@ export function parseCodexProfile(
   if (models.length > MAX_CODEX_MODELS) {
     return { problem: 'models' }
   }
+  const capabilities = 'modelCapabilities' in value ? value.modelCapabilities : undefined
+  const modelCapabilities: CodexProfileModelCapabilities[] = []
+  if (Array.isArray(capabilities)) {
+    for (const item of capabilities.slice(0, MAX_CODEX_MODELS)) {
+      if (item && typeof item === 'object' && models.includes(item.id)) {
+        const row = codexProfileCapabilities(item.id, item)
+        if (row) {
+          modelCapabilities.push(row)
+        }
+      }
+    }
+  }
   const apiKeyEnv = field('apiKeyEnv' in value && value.apiKeyEnv)
   const raw = 'linked' in value ? value.linked : undefined
   let linked: CodexProfile['linked']
@@ -221,6 +239,7 @@ export function parseCodexProfile(
       model,
       apiKeyEnv,
       ...(models.length > 1 ? { models } : {}),
+      ...(modelCapabilities.length ? { modelCapabilities } : {}),
       ...(linked ? { linked } : {})
     }
   }

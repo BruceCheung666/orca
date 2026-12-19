@@ -62,7 +62,7 @@ export type NewTabAgentMenuRow =
     | { kind: 'terminal'; agent: TuiAgent }
   ) & {
     executionHostId?: ExecutionHostId
-    codexProfile?: Pick<CodexProfile, 'id' | 'name' | 'model' | 'models'>
+    codexProfile?: Pick<CodexProfile, 'id' | 'name' | 'model' | 'models' | 'modelCapabilities'>
   }
 
 export function agentMenuRowSupportsChat(row: NewTabAgentMenuRow): boolean {
